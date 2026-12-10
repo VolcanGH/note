@@ -24,7 +24,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 ## Tappe (ognuna si prova sul Motorola e aspetta il tuo «avanti»)
 
 1. **Base e note rapide.** *Pubblicata il 10/12/2026 su https://volcangh.github.io/note/app/ (repo pubblico VolcanGH/note), da provare sul Motorola.* Barra in alto con le due schede, note rapide come sullo Xiaomi (sottoattività, contatore, «Completate» richiudibile), installazione dall'icona, funziona senza rete.
-2. **Note lunghe.** Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
+2. **Note lunghe.** *Pubblicata il 10/12/2026 (v4), insieme ai ritocchi delle rapide: Salva a sinistra, Sottoattività a destra, cestino in alto a destra, testo spuntato barrato; le stesse regole valgono per la nota lunga.* Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
 3. **Disegno** dentro la nota.
 4. **Foto** dentro la nota.
 5. **Copia settimanale su Google Drive** e ripristino da una copia.
@@ -41,3 +41,4 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 - **Note rapide:** niente riordino trascinando; le nuove vanno in alto. Si aggiunge dopo, se ti serve.
 - **Note rapide, tappa 1:** Invio nel testo salva e chiude; se cancelli tutto il testo la nota resta com'era (per eliminarla c'è il cestino nella scheda); togliendo la spunta la nota torna al suo posto fra le aperte (ordinate per data di creazione), non per forza in cima.
 - **Gesti non ancora fatti:** scorrere di lato per passare da una scheda all'altra, tenere premuto per selezionare più note. Si aggiungono se ti mancano.
+- **Note lunghe, tappa 2:** ordine per data di modifica (come lo Xiaomi): una nota appena modificata torna in alto; spostarla di cartella o fissarla non la fa salire. Tocco lungo per il menu di note e cartelle. Una nota vecchia si apre senza tastiera (si apre toccando il testo). Il campo del titolo mostra «Titolo» in grigio quando è vuoto.

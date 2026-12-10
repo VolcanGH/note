@@ -1,5 +1,6 @@
 // Note — schermo e azioni.
-// Sezioni: 1 stato · 2 servizio · 3 disegno a schermo · 4 scheda di scrittura · 5 azioni · 6 eventi e avvio
+// Sezioni: 1 stato · 2 servizio · 3 livelli (tasto Indietro) · 4 salvataggio · 5 disegno a schermo
+//          6 scheda nota rapida · 7 nota lunga · 8 ricerca · 9 menu e domande · 10 azioni · 11 eventi e avvio
 (function () {
   'use strict';
 
@@ -7,23 +8,41 @@
 
   var CHIAVE_TAB = 'note.tab';
   var CHIAVE_COMPLETATE = 'note.completateChiuse';
+  var CHIAVE_CARTELLA = 'note.cartella';
 
   var stato = {
     tab: localStorage.getItem(CHIAVE_TAB) === 'lunghe' ? 'lunghe' : 'rapide',
     rapide: [],
+    lunghe: [],
+    cartelle: [],
+    filtro: localStorage.getItem(CHIAVE_CARTELLA) || 'tutte',   // 'tutte', 'senza' o l'id di una cartella
     completateChiuse: localStorage.getItem(CHIAVE_COMPLETATE) === '1',
-    scheda: null,        // { originale: nota rapida o null se nuova }
-    scartaAllaChiusura: false,
-    dialogo: null        // funzione da chiamare se si risponde sì
+    scheda: null,     // nota rapida aperta: { originale }
+    editor: null,     // nota lunga aperta: { originale, cartella }
+    scarta: false,    // alla chiusura non salvare (la nota è stata eliminata)
+    menu: null,       // voci del menu aperto
+    dialogo: null,    // { fai, campo }
+    ultimoMenuTenuto: 0
   };
 
   var $ = function (id) { return document.getElementById(id); };
 
   // ---- 2. Servizio -----------------------------------------------------------
 
-  var SVG_SPUNTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-  var SVG_GIU = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-  var SVG_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  var ICONE = {
+    spunta: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    giu: '<path d="m6 9 6 6 6-6"/>',
+    x: '<path d="M6 6l12 12M18 6 6 18"/>',
+    cartella: '<path d="M3 7.5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+    tutte: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    piu: '<path d="M12 5v14M5 12h14"/>',
+    puntina: '<path d="M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6"/>',
+    cestino: '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/>',
+    matita: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>',
+    nota: '<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/>',
+    casella: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>'
+  };
+  function icona(nome) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + ICONE[nome] + '</svg>'; }
 
   function el(tag, classe, testo) {
     var e = document.createElement(tag);
@@ -38,19 +57,76 @@
     b.dataset.azione = azione;
     b.setAttribute('aria-label', etichetta);
     b.setAttribute('aria-pressed', piena ? 'true' : 'false');
-    b.innerHTML = '<span>' + SVG_SPUNTA + '</span>';
+    b.innerHTML = '<span>' + icona('spunta') + '</span>';
     return b;
   }
 
-  function trovaRapida(id) {
-    for (var i = 0; i < stato.rapide.length; i++) if (stato.rapide[i].id === id) return stato.rapide[i];
+  function trova(lista, id) {
+    for (var i = 0; i < lista.length; i++) if (lista[i].id === id) return lista[i];
     return null;
   }
 
-  // Unica porta per cambiare una nota rapida: aggiorna la memoria, salva nell'archivio, ridisegna.
+  function nomeFiltro(filtro) {
+    if (filtro === 'tutte') return 'Tutte';
+    if (filtro === 'senza') return 'Senza categoria';
+    var c = trova(stato.cartelle, filtro);
+    return c ? c.nome : 'Tutte';
+  }
+
+  function nomeCartella(id) {
+    var c = id && trova(stato.cartelle, id);
+    return c ? c.nome : 'Senza categoria';
+  }
+
+  // ---- 3. Livelli: il tasto Indietro chiude quello che c'è sopra -------------
+  // Ogni cosa aperta sopra la pagina (cassetto, scheda, nota, menu, domanda) è un "livello":
+  // aprirlo aggiunge un passo alla cronologia, Indietro lo toglie e chiama la sua funzione di chiusura.
+
+  var livelli = [];
+  var dopoChiusura = [];
+
+  function apriLivello(chiudi) {
+    livelli.push(chiudi);
+    history.pushState({ livello: livelli.length }, '');
+    aggiornaVelo();
+  }
+
+  // Chiude gli ultimi n livelli; "poi" parte quando sono chiusi davvero.
+  function chiudiLivelli(n, poi) {
+    n = Math.min(n || 1, livelli.length);
+    if (poi) dopoChiusura.push(poi);
+    if (n === 0) { eseguiDopo(); return; }
+    history.go(-n);
+  }
+
+  function eseguiDopo() {
+    var fai;
+    while ((fai = dopoChiusura.shift())) fai();
+  }
+
+  window.addEventListener('popstate', function () {
+    var livello = (history.state && history.state.livello) || 0;
+    while (livelli.length > livello) livelli.pop()();
+    aggiornaVelo();
+    eseguiDopo();
+  });
+
+  function aggiornaVelo() {
+    var sopra = !$('cassetto').hidden || !$('scheda').hidden || !$('ricerca').hidden;
+    $('velo').hidden = !sopra;
+    document.body.classList.toggle('bloccato', livelli.length > 0);
+  }
+
+  // ---- 4. Salvataggio --------------------------------------------------------
+  // Unica porta per cambiare i dati: aggiorna la memoria, ridisegna, salva nell'archivio del telefono.
+
+  function metti(lista, oggetto) {
+    var i = lista.findIndex(function (x) { return x.id === oggetto.id; });
+    if (i >= 0) lista[i] = oggetto; else lista.push(oggetto);
+  }
+
   function salvaRapida(nota) {
-    var i = stato.rapide.findIndex(function (r) { return r.id === nota.id; });
-    if (i >= 0) stato.rapide[i] = nota; else stato.rapide.push(nota);
+    metti(stato.rapide, nota);
     disegnaRapide();
     return Archivio.salva('rapide', nota).catch(erroreArchivio);
   }
@@ -61,12 +137,50 @@
     return Archivio.elimina('rapide', id).catch(erroreArchivio);
   }
 
+  function salvaLunga(nota) {
+    metti(stato.lunghe, nota);
+    disegnaLunghe();
+    return Archivio.salva('lunghe', nota).catch(erroreArchivio);
+  }
+
+  function eliminaLunga(id) {
+    stato.lunghe = stato.lunghe.filter(function (n) { return n.id !== id; });
+    disegnaLunghe();
+    return Archivio.elimina('lunghe', id).catch(erroreArchivio);
+  }
+
+  function salvaCartella(c) {
+    metti(stato.cartelle, c);
+    disegnaLunghe();
+    disegnaCassetto();
+    return Archivio.salva('cartelle', c).catch(erroreArchivio);
+  }
+
+  // Le note della cartella eliminata restano, senza cartella.
+  function eliminaCartella(id) {
+    stato.cartelle = stato.cartelle.filter(function (c) { return c.id !== id; });
+    stato.lunghe.filter(function (n) { return n.cartella === id; }).forEach(function (n) {
+      var c = Object.assign({}, n, { cartella: null });
+      metti(stato.lunghe, c);
+      Archivio.salva('lunghe', c).catch(erroreArchivio);
+    });
+    if (stato.filtro === id) scegliFiltro('tutte');
+    disegnaLunghe();
+    disegnaCassetto();
+    return Archivio.elimina('cartelle', id).catch(erroreArchivio);
+  }
+
   function erroreArchivio(e) {
     console.error(e);
     alert('Non sono riuscito a salvare sul telefono. Chiudi e riapri l\'app.');
   }
 
-  // ---- 3. Disegno a schermo --------------------------------------------------
+  function scegliFiltro(filtro) {
+    stato.filtro = filtro;
+    localStorage.setItem(CHIAVE_CARTELLA, filtro);
+  }
+
+  // ---- 5. Disegno a schermo --------------------------------------------------
 
   function disegnaTab() {
     ['lunghe', 'rapide'].forEach(function (t) {
@@ -75,10 +189,46 @@
       $('tab-' + t).setAttribute('aria-pressed', attiva ? 'true' : 'false');
       $('vista-' + t).hidden = !attiva;
     });
-    // Il + per le note lunghe arriva con la tappa 2.
-    $('fab').hidden = stato.tab !== 'rapide';
+    $('btn-cassetto').hidden = stato.tab !== 'lunghe';
   }
 
+  // -- note lunghe
+  function disegnaLunghe() {
+    var ids = stato.cartelle.map(function (c) { return c.id; });
+    if (stato.filtro !== 'tutte' && stato.filtro !== 'senza' && ids.indexOf(stato.filtro) < 0) scegliFiltro('tutte');
+    var note = Logica.ordinaLunghe(stato.lunghe, stato.filtro, ids);
+    $('lunghe-titolo').textContent = nomeFiltro(stato.filtro);
+    var griglia = $('griglia');
+    griglia.replaceChildren.apply(griglia, note.map(function (n) {
+      var li = el('li', 'box' + (n.fissata ? ' fissata' : ''));
+      li.dataset.id = n.id;
+      li.dataset.azione = 'apri-lunga';
+      li.appendChild(el('span', null, Logica.titoloBox(n)));
+      return li;
+    }));
+    $('lunghe-vuoto').hidden = note.length > 0;
+  }
+
+  function disegnaCassetto() {
+    var voci = [{ filtro: 'tutte', nome: 'Tutte', icona: 'tutte' }]
+      .concat(Logica.ordinaCartelle(stato.cartelle).map(function (c) { return { filtro: c.id, nome: c.nome, icona: 'cartella', mia: true }; }))
+      .concat([{ filtro: 'senza', nome: 'Senza categoria', icona: 'cartella' }]);
+    var ul = $('cassetto-elenco');
+    ul.replaceChildren.apply(ul, voci.map(function (v) {
+      var li = el('li');
+      var b = el('button', 'cassetto-voce' + (v.filtro === stato.filtro ? ' scelta' : ''));
+      b.type = 'button';
+      b.dataset.azione = 'scegli-cartella';
+      b.dataset.filtro = v.filtro;
+      if (v.mia) b.dataset.cartella = v.filtro;
+      b.innerHTML = icona(v.icona);
+      b.appendChild(el('span', null, v.nome));
+      li.appendChild(b);
+      return li;
+    }));
+  }
+
+  // -- note rapide
   function voceRapida(r) {
     var li = el('li', 'nota' + (r.fatta ? ' fatta' : '') + (r.aperta ? ' aperta' : ''));
     li.dataset.id = r.id;
@@ -86,7 +236,7 @@
     var riga = el('div', 'riga');
     riga.appendChild(casella(r.fatta, 'spunta', r.fatta ? 'Togli la spunta' : 'Completa'));
     var testo = el('div', 'testo', r.testo);
-    testo.dataset.azione = 'apri';
+    testo.dataset.azione = 'apri-rapida';
     riga.appendChild(testo);
 
     var conto = Logica.conteggio(r);
@@ -96,7 +246,7 @@
       esp.type = 'button';
       esp.dataset.azione = 'espandi';
       esp.setAttribute('aria-label', r.aperta ? 'Chiudi le sottoattività' : 'Mostra le sottoattività');
-      esp.innerHTML = SVG_GIU;
+      esp.innerHTML = icona('giu');
       riga.appendChild(esp);
     }
     li.appendChild(riga);
@@ -108,7 +258,7 @@
         si.dataset.sotto = s.id;
         si.appendChild(casella(s.fatta, 'spunta-sotto', s.fatta ? 'Togli la spunta' : 'Completa'));
         var t = el('div', 'testo-sotto', s.testo);
-        t.dataset.azione = 'apri';
+        t.dataset.azione = 'apri-rapida';
         si.appendChild(t);
         ul.appendChild(si);
       });
@@ -130,7 +280,13 @@
     $('completate-titolo').textContent = 'Completate ' + o.completate.length;
   }
 
-  // ---- 4. Scheda di scrittura ------------------------------------------------
+  function disegna() {
+    disegnaTab();
+    disegnaLunghe();
+    disegnaRapide();
+  }
+
+  // ---- 6. Scheda nota rapida -------------------------------------------------
 
   function rigaSotto(s) {
     var li = el('li', s.fatta ? 'fatta-sotto' : '');
@@ -148,7 +304,7 @@
     x.type = 'button';
     x.dataset.azione = 'togli-sotto';
     x.setAttribute('aria-label', 'Togli la sottoattività');
-    x.innerHTML = SVG_X;
+    x.innerHTML = icona('x');
     li.appendChild(x);
     return li;
   }
@@ -160,27 +316,16 @@
 
   function apriScheda(nota) {
     stato.scheda = { originale: nota || null };
-    stato.scartaAllaChiusura = false;
+    stato.scarta = false;
     var t = $('scheda-testo');
     t.value = nota ? nota.testo : '';
     $('scheda-sotto').replaceChildren.apply($('scheda-sotto'), nota ? nota.sotto.map(rigaSotto) : []);
     $('scheda-elimina').hidden = !nota;
-    $('velo').hidden = false;
     $('scheda').hidden = false;
+    apriLivello(finisciScheda);
     adattaAltezza(t);
-    // Il tasto Indietro di Android chiude la scheda invece di uscire dall'app.
-    history.pushState({ scheda: true }, '');
     t.focus();
-    // il cursore in fondo al testo
     t.setSelectionRange(t.value.length, t.value.length);
-  }
-
-  // Si chiude sempre passando dalla cronologia: così Indietro, il velo e Salva fanno la stessa cosa.
-  function chiudiScheda(scarta) {
-    if (!stato.scheda) return;
-    stato.scartaAllaChiusura = !!scarta;
-    if (history.state && history.state.scheda) history.back();
-    else finisciScheda();
   }
 
   function leggiSchedaSotto() {
@@ -194,13 +339,11 @@
     var originale = stato.scheda.originale;
     var testo = $('scheda-testo').value;
     var sotto = leggiSchedaSotto();
-    var scarta = stato.scartaAllaChiusura;
+    var scarta = stato.scarta;
     stato.scheda = null;
-    stato.scartaAllaChiusura = false;
+    stato.scarta = false;
     $('scheda').hidden = true;
-    $('velo').hidden = true;
-    $('dialogo').hidden = true;
-    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (scarta) return;
 
     var base = originale || Logica.nuovaRapida('', []);
@@ -216,18 +359,220 @@
     var li = rigaSotto(Logica.nuovaSotto(''));
     var lista = $('scheda-sotto');
     if (dopo && dopo.nextSibling) lista.insertBefore(li, dopo.nextSibling);
-    else if (dopo) lista.appendChild(li);
     else lista.appendChild(li);
     li.querySelector('input').focus();
   }
 
-  // ---- 5. Azioni -------------------------------------------------------------
+  // ---- 7. Nota lunga ---------------------------------------------------------
 
-  function chiedi(testo, siFai) {
-    stato.dialogo = siFai;
-    $('dialogo-testo').textContent = testo;
-    $('dialogo').hidden = false;
+  // Tiene solo grassetto e a capo: qualunque altra formattazione sparisce, il testo resta.
+  function pulisciHtml(html) {
+    var t = document.createElement('template');
+    t.innerHTML = html;
+    var fuori = document.createElement('div');
+    (function copia(da, a) {
+      Array.prototype.forEach.call(da.childNodes, function (n) {
+        if (n.nodeType === 3) { a.appendChild(document.createTextNode(n.nodeValue)); return; }
+        if (n.nodeType !== 1) return;
+        var tag = n.tagName;
+        if (tag === 'BR') { a.appendChild(document.createElement('br')); return; }
+        if (tag === 'DIV' || tag === 'P') { var d = document.createElement('div'); copia(n, d); a.appendChild(d); return; }
+        var peso = n.style && n.style.fontWeight;
+        if (tag === 'B' || tag === 'STRONG' || peso === 'bold' || Number(peso) >= 600) {
+          var b = document.createElement('b'); copia(n, b); a.appendChild(b); return;
+        }
+        copia(n, a);
+      });
+    })(t.content, fuori);
+    return fuori.innerHTML;
   }
+
+  function cartellaIniziale() {
+    return stato.filtro !== 'tutte' && stato.filtro !== 'senza' ? stato.filtro : null;
+  }
+
+  function apriEditor(nota) {
+    stato.editor = { originale: nota || null, cartella: nota ? (trova(stato.cartelle, nota.cartella) ? nota.cartella : null) : cartellaIniziale() };
+    stato.scarta = false;
+    $('editor-titolo').value = nota ? nota.titolo : '';
+    $('editor-testo').innerHTML = nota ? nota.html : '';
+    $('editor-elimina').hidden = !nota;
+    $('editor-cartella').textContent = nomeCartella(stato.editor.cartella) + ' ▾';
+    $('editor').hidden = false;
+    $('editor').querySelector('.editor-corpo').scrollTop = 0;
+    apriLivello(finisciEditor);
+    // Nota nuova: si scrive subito il titolo. Nota vecchia: si legge, la tastiera si apre toccando il testo.
+    if (!nota) $('editor-titolo').focus();
+    aggiornaGrassetto();
+  }
+
+  function finisciEditor() {
+    if (!stato.editor) return;
+    var e = stato.editor;
+    var titolo = $('editor-titolo').value;
+    var html = pulisciHtml($('editor-testo').innerHTML);
+    var scarta = stato.scarta;
+    stato.editor = null;
+    stato.scarta = false;
+    $('editor').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    if (scarta) return;
+
+    var base = e.originale || Logica.nuovaLunga(e.cartella);
+    var nuova = Logica.aggiornaLunga(base, titolo, html, e.cartella);
+    if (!nuova) return; // vuota: una nuova non si crea, una vecchia resta com'era
+    if (e.originale && Logica.ugualiLunghe(e.originale, nuova)) return;
+    if (!e.originale) nuova.creata = nuova.modificata = Date.now();
+    salvaLunga(nuova);
+  }
+
+  function aggiornaGrassetto() {
+    var attivo = false;
+    try { attivo = document.activeElement === $('editor-testo') && document.queryCommandState('bold'); } catch (err) { attivo = false; }
+    $('btn-grassetto').setAttribute('aria-pressed', attivo ? 'true' : 'false');
+  }
+
+  function impostaCartellaEditor(id) {
+    if (!stato.editor) return;
+    stato.editor.cartella = id;
+    $('editor-cartella').textContent = nomeCartella(id) + ' ▾';
+  }
+
+  // ---- 8. Ricerca ------------------------------------------------------------
+
+  function apriRicerca() {
+    $('ricerca-testo').value = '';
+    $('ricerca-risultati').replaceChildren();
+    $('ricerca').hidden = false;
+    apriLivello(function () { $('ricerca').hidden = true; $('ricerca-testo').blur(); });
+    $('ricerca-testo').focus();
+  }
+
+  function disegnaRisultati() {
+    var domanda = $('ricerca-testo').value;
+    var ris = Logica.cerca(domanda, stato.lunghe, stato.rapide).slice(0, 50);
+    var ul = $('ricerca-risultati');
+    if (domanda.trim() && !ris.length) {
+      ul.replaceChildren(el('li', 'vuoto', 'Nessun risultato.'));
+      return;
+    }
+    ul.replaceChildren.apply(ul, ris.map(function (r) {
+      var li = el('li');
+      var b = el('button', 'risultato' + (r.fatta ? ' fatta' : ''));
+      b.type = 'button';
+      b.dataset.azione = 'apri-risultato';
+      b.dataset.tipo = r.tipo;
+      b.dataset.id = r.id;
+      b.innerHTML = icona(r.tipo === 'lunga' ? 'nota' : 'casella');
+      var d = el('div');
+      d.appendChild(el('b', null, r.titolo));
+      if (r.estratto) d.appendChild(el('small', null, r.estratto));
+      b.appendChild(d);
+      li.appendChild(b);
+      return li;
+    }));
+  }
+
+  // ---- 9. Menu e domande -----------------------------------------------------
+
+  // voci: { testo, icona, fai, pericolo, scelta }
+  function apriMenu(titolo, voci) {
+    stato.menu = voci;
+    var ul = $('menu-voci');
+    var righe = [];
+    if (titolo) righe.push(el('li', 'menu-titolo', titolo));
+    voci.forEach(function (v, i) {
+      var li = el('li');
+      var b = el('button', 'menu-voce' + (v.pericolo ? ' pericolo' : '') + (v.scelta ? ' scelta' : ''));
+      b.type = 'button';
+      b.dataset.azione = 'menu-voce';
+      b.dataset.i = String(i);
+      b.innerHTML = v.icona ? icona(v.icona) : '';
+      b.appendChild(el('span', null, v.testo));
+      li.appendChild(b);
+      righe.push(li);
+    });
+    ul.replaceChildren.apply(ul, righe);
+    $('menu').hidden = false;
+    apriLivello(function () { $('menu').hidden = true; stato.menu = null; });
+  }
+
+  // opz: { testo, si, no, campo } — "campo" (anche vuoto) mostra una riga da scrivere.
+  // fai(valore) può rispondere false (resta aperta) o il numero di livelli da chiudere (di solito 1).
+  function chiedi(opz, fai) {
+    var conCampo = opz.campo !== undefined;
+    stato.dialogo = { fai: fai, campo: conCampo };
+    $('dialogo-testo').textContent = opz.testo;
+    $('dialogo-si').textContent = opz.si || 'Elimina';
+    $('dialogo-no').textContent = opz.no || 'Annulla';
+    $('dialogo-campo').hidden = !conCampo;
+    $('dialogo-campo').value = conCampo ? opz.campo : '';
+    $('dialogo').hidden = false;
+    apriLivello(function () { $('dialogo').hidden = true; stato.dialogo = null; $('dialogo-campo').blur(); });
+    if (conCampo) { $('dialogo-campo').focus(); $('dialogo-campo').select(); }
+  }
+
+  function rispondiSi() {
+    var d = stato.dialogo;
+    if (!d) return;
+    var esito = d.fai($('dialogo-campo').value);
+    if (esito === false) return;
+    chiudiLivelli(typeof esito === 'number' ? esito : 1);
+  }
+
+  // Nome della cartella: nuova (c assente) o da rinominare. "poi" riceve la cartella salvata.
+  function chiediNomeCartella(c, poi) {
+    chiedi({ testo: c ? 'Rinomina la cartella' : 'Nuova cartella', si: c ? 'Salva' : 'Crea', campo: c ? c.nome : '' }, function (nome) {
+      if (!Logica.nomeCartellaValido(nome, stato.cartelle, c && c.id)) {
+        $('dialogo-testo').textContent = nome.trim() ? 'C\'è già una cartella con questo nome.' : 'Scrivi il nome della cartella.';
+        $('dialogo-campo').focus();
+        return false;
+      }
+      var salvata = c ? Object.assign({}, c, { nome: nome.trim() }) : Logica.nuovaCartella(nome);
+      salvaCartella(salvata);
+      if (poi) dopoChiusura.push(function () { poi(salvata); });
+      return 1;
+    });
+  }
+
+  function vociCartelle(attuale, scegli) {
+    return [{ testo: 'Senza categoria', icona: 'cartella', scelta: !attuale, fai: function () { scegli(null); } }]
+      .concat(Logica.ordinaCartelle(stato.cartelle).map(function (c) {
+        return { testo: c.nome, icona: 'cartella', scelta: c.id === attuale, fai: function () { scegli(c.id); } };
+      }))
+      .concat([{ testo: 'Nuova cartella', icona: 'piu', fai: function () { chiediNomeCartella(null, function (c) { scegli(c.id); }); } }]);
+  }
+
+  function menuNota(nota) {
+    apriMenu(Logica.titoloBox(nota), [
+      { testo: nota.fissata ? 'Togli da in alto' : 'Fissa in alto', icona: 'puntina', fai: function () {
+        salvaLunga(Object.assign({}, nota, { fissata: !nota.fissata }));
+      } },
+      { testo: 'Sposta in…', icona: 'cartella', fai: function () {
+        apriMenu('Sposta in', vociCartelle(trova(stato.cartelle, nota.cartella) ? nota.cartella : null, function (id) {
+          var attuale = trova(stato.lunghe, nota.id) || nota;
+          if ((attuale.cartella || null) !== id) salvaLunga(Object.assign({}, attuale, { cartella: id }));
+        }));
+      } },
+      { testo: 'Elimina', icona: 'cestino', pericolo: true, fai: function () {
+        chiedi({ testo: 'Eliminare questa nota?' }, function () { eliminaLunga(nota.id); return 1; });
+      } }
+    ]);
+  }
+
+  function menuCartella(c) {
+    apriMenu(c.nome, [
+      { testo: 'Rinomina', icona: 'matita', fai: function () { chiediNomeCartella(c); } },
+      { testo: 'Elimina la cartella', icona: 'cestino', pericolo: true, fai: function () {
+        chiedi({ testo: 'Eliminare la cartella «' + c.nome + '»? Le note restano, senza cartella.' }, function () {
+          eliminaCartella(c.id);
+          return 1;
+        });
+      } }
+    ]);
+  }
+
+  // ---- 10. Azioni ------------------------------------------------------------
 
   var azioni = {
     tab: function (b) {
@@ -237,16 +582,22 @@
       window.scrollTo(0, 0);
     },
 
-    nuova: function () { apriScheda(null); },
+    nuova: function () {
+      if (stato.tab === 'lunghe') apriEditor(null);
+      else apriScheda(null);
+    },
 
-    apri: function (b) {
-      var nota = trovaRapida(b.closest('.nota').dataset.id);
+    'chiudi-livello': function () { chiudiLivelli(1); },
+
+    // -- note rapide
+    'apri-rapida': function (b) {
+      var nota = trova(stato.rapide, b.closest('.nota').dataset.id);
       if (nota) apriScheda(nota);
     },
 
     spunta: function (b) {
       var li = b.closest('.nota');
-      var nota = trovaRapida(li.dataset.id);
+      var nota = trova(stato.rapide, li.dataset.id);
       if (!nota) return;
       var fatta = !nota.fatta;
       // Un attimo di spunta visibile, poi la nota scende (o risale).
@@ -256,20 +607,16 @@
     },
 
     'spunta-sotto': function (b) {
-      var li = b.closest('.nota');
-      var nota = trovaRapida(li.dataset.id);
+      var nota = trova(stato.rapide, b.closest('.nota').dataset.id);
       if (!nota) return;
       var idSotto = b.closest('li[data-sotto]').dataset.sotto;
-      var s = nota.sotto.find(function (x) { return x.id === idSotto; });
-      if (!s) return;
-      salvaRapida(Logica.spuntaSotto(nota, idSotto, !s.fatta));
+      var s = trova(nota.sotto, idSotto);
+      if (s) salvaRapida(Logica.spuntaSotto(nota, idSotto, !s.fatta));
     },
 
     espandi: function (b) {
-      var nota = trovaRapida(b.closest('.nota').dataset.id);
-      if (!nota) return;
-      var c = Object.assign({}, nota, { aperta: !nota.aperta });
-      salvaRapida(c);
+      var nota = trova(stato.rapide, b.closest('.nota').dataset.id);
+      if (nota) salvaRapida(Object.assign({}, nota, { aperta: !nota.aperta }));
     },
 
     completate: function () {
@@ -278,8 +625,7 @@
       disegnaRapide();
     },
 
-    'chiudi-scheda': function () { chiudiScheda(false); },
-    salva: function () { chiudiScheda(false); },
+    salva: function () { chiudiLivelli(1); },
 
     'aggiungi-sotto': function () { aggiungiSotto(null); },
 
@@ -299,29 +645,93 @@
       b.setAttribute('aria-pressed', fatta ? 'true' : 'false');
     },
 
-    elimina: function () {
+    'elimina-rapida': function () {
       var originale = stato.scheda && stato.scheda.originale;
       if (!originale) return;
-      chiedi('Eliminare questa nota?', function () {
-        chiudiScheda(true);
+      chiedi({ testo: 'Eliminare questa nota?' }, function () {
+        stato.scarta = true;
         eliminaRapida(originale.id);
+        return 2; // la domanda e la scheda
       });
     },
 
-    'dialogo-si': function () {
-      var fai = stato.dialogo;
-      stato.dialogo = null;
-      $('dialogo').hidden = true;
-      if (fai) fai();
+    // -- note lunghe
+    'apri-lunga': function (b) {
+      if (Date.now() - stato.ultimoMenuTenuto < 700) return; // il dito si è appena alzato da un tocco lungo
+      var nota = trova(stato.lunghe, b.dataset.id);
+      if (nota) apriEditor(nota);
     },
 
-    'dialogo-no': function () {
-      stato.dialogo = null;
-      $('dialogo').hidden = true;
-    }
+    'elimina-lunga': function () {
+      var originale = stato.editor && stato.editor.originale;
+      if (!originale) return;
+      chiedi({ testo: 'Eliminare questa nota?' }, function () {
+        stato.scarta = true;
+        eliminaLunga(originale.id);
+        return 2; // la domanda e la nota
+      });
+    },
+
+    'editor-cartella': function () {
+      if (!stato.editor) return;
+      apriMenu('Cartella', vociCartelle(stato.editor.cartella, impostaCartellaEditor));
+    },
+
+    grassetto: function () {
+      var t = $('editor-testo');
+      if (document.activeElement !== t) t.focus();
+      document.execCommand('bold');
+      aggiornaGrassetto();
+    },
+
+    // -- cartelle
+    'apri-cassetto': function () {
+      disegnaCassetto();
+      $('cassetto').hidden = false;
+      apriLivello(function () { $('cassetto').hidden = true; });
+    },
+
+    'scegli-cartella': function (b) {
+      if (Date.now() - stato.ultimoMenuTenuto < 700) return;
+      var filtro = b.dataset.filtro;
+      chiudiLivelli(1, function () {
+        scegliFiltro(filtro);
+        disegnaLunghe();
+        window.scrollTo(0, 0);
+      });
+    },
+
+    'nuova-cartella': function () { chiediNomeCartella(null); },
+
+    // -- ricerca
+    'apri-ricerca': function () { apriRicerca(); },
+
+    'apri-risultato': function (b) {
+      var tipo = b.dataset.tipo, id = b.dataset.id;
+      chiudiLivelli(1, function () {
+        if (tipo === 'lunga') {
+          var n = trova(stato.lunghe, id);
+          if (n) apriEditor(n);
+        } else {
+          var r = trova(stato.rapide, id);
+          if (!r) return;
+          if (stato.tab !== 'rapide') azioni.tab({ dataset: { tab: 'rapide' } });
+          apriScheda(r);
+        }
+      });
+    },
+
+    // -- menu e domande
+    'menu-voce': function (b) {
+      var v = stato.menu && stato.menu[Number(b.dataset.i)];
+      if (v) chiudiLivelli(1, v.fai);
+    },
+
+    'dialogo-si': function () { rispondiSi(); },
+    'dialogo-no': function () { chiudiLivelli(1); }
   };
 
-  // ---- 6. Eventi e avvio -----------------------------------------------------
+  // ---- 11. Eventi e avvio ----------------------------------------------------
 
   // Un solo punto riceve tutti i tocchi: cerca l'elemento con data-azione più vicino.
   document.addEventListener('click', function (e) {
@@ -331,16 +741,37 @@
     if (fai) fai(b, e);
   });
 
-  // Il tocco su una casella non deve togliere la tastiera mentre si scrive nella scheda.
-  $('scheda').addEventListener('mousedown', function (e) {
-    if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"]')) e.preventDefault();
+  // Tocco lungo (su Android arriva come "menu contestuale"): menu della nota o della cartella.
+  document.addEventListener('contextmenu', function (e) {
+    var box = e.target.closest('.box');
+    var voce = e.target.closest('.cassetto-voce[data-cartella]');
+    if (!box && !voce) return;
+    e.preventDefault();
+    stato.ultimoMenuTenuto = Date.now();
+    if (box) {
+      var n = trova(stato.lunghe, box.dataset.id);
+      if (n) menuNota(n);
+    } else {
+      var c = trova(stato.cartelle, voce.dataset.cartella);
+      if (c) menuCartella(c);
+    }
+  });
+
+  // Il tocco fuori dal menu (sul velo scuro) lo chiude; dentro no.
+  $('menu').addEventListener('click', function (e) { if (e.target === $('menu')) chiudiLivelli(1); });
+
+  // I pulsanti della scheda e il grassetto non devono togliere la tastiera mentre si scrive.
+  ['scheda', 'editor'].forEach(function (id) {
+    $(id).addEventListener('mousedown', function (e) {
+      if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"], [data-azione="grassetto"]')) e.preventDefault();
+    });
   });
 
   $('scheda-testo').addEventListener('input', function () {
     // Alcune tastiere Android non mandano il tasto Invio come evento: arriva come "a capo" nel testo.
     if (this.value.indexOf('\n') >= 0) {
       this.value = this.value.replace(/\n/g, '');
-      chiudiScheda(false);
+      chiudiLivelli(1);
       return;
     }
     adattaAltezza(this);
@@ -352,7 +783,7 @@
     if (e.isComposing) return;
     if (e.target.id === 'scheda-testo' && e.key === 'Enter') {
       e.preventDefault();
-      chiudiScheda(false);
+      chiudiLivelli(1);
     } else if (e.target.tagName === 'INPUT' && e.key === 'Enter') {
       e.preventDefault();
       aggiungiSotto(e.target.closest('li'));
@@ -362,17 +793,42 @@
     }
   });
 
-  // Indietro di Android (o chiusura via history.back): finisce la scheda.
-  window.addEventListener('popstate', function () {
-    if (stato.scheda) finisciScheda();
-    else $('dialogo').hidden = true;
+  // Nota lunga: Invio nel titolo porta al testo; incollando entra solo il testo, senza formattazione.
+  $('editor-titolo').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      var t = $('editor-testo');
+      t.focus();
+      var r = document.createRange();
+      r.selectNodeContents(t);
+      r.collapse(true);
+      var s = window.getSelection();
+      s.removeAllRanges();
+      s.addRange(r);
+    }
+  });
+  $('editor-testo').addEventListener('paste', function (e) {
+    e.preventDefault();
+    var testo = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, testo);
+  });
+  document.addEventListener('selectionchange', function () { if (stato.editor) aggiornaGrassetto(); });
+
+  $('ricerca-testo').addEventListener('input', disegnaRisultati);
+
+  $('dialogo-campo').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); rispondiSi(); }
   });
 
   function avvia() {
+    // Una pagina ricaricata con un livello aperto riparte pulita.
+    if (history.state && history.state.livello) history.replaceState(null, '');
     disegnaTab();
-    Archivio.tutte('rapide').then(function (lista) {
-      stato.rapide = lista || [];
-      disegnaRapide();
+    Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle')]).then(function (r) {
+      stato.rapide = r[0] || [];
+      stato.lunghe = r[1] || [];
+      stato.cartelle = r[2] || [];
+      disegna();
     }).catch(function (e) {
       console.error(e);
       $('rapide-vuoto').textContent = 'Non riesco ad aprire l\'archivio delle note.';

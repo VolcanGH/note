@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <!-- interactive-widget=resizes-content: quando si apre la tastiera la pagina si accorcia,
-       così la scheda di scrittura resta sopra la tastiera. -->
+       così schede e barre in basso restano sopra la tastiera. -->
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
   <meta name="color-scheme" content="only light">
   <meta name="theme-color" content="#F6F6F6">
@@ -14,8 +14,11 @@
 </head>
 <body>
 
-  <!-- Barra in alto: le due schede, come sullo Xiaomi -->
+  <!-- Barra in alto: cassetto delle cartelle (solo note lunghe), le due schede, ricerca -->
   <header class="barra">
+    <button id="btn-cassetto" class="btn-barra sx" type="button" aria-label="Cartelle" data-azione="apri-cassetto">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
     <button id="tab-lunghe" class="tab" type="button" aria-label="Note" data-azione="tab" data-tab="lunghe">
       <svg viewBox="0 0 30 30" aria-hidden="true">
         <rect class="tab-pieno" x="3.5" y="3.5" width="23" height="23" rx="5"/>
@@ -28,12 +31,17 @@
         <path class="tab-segno" d="m9.5 15.5 4 4 7-8"/>
       </svg>
     </button>
+    <button class="btn-barra dx" type="button" aria-label="Cerca" data-azione="apri-ricerca">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    </button>
   </header>
 
   <main>
-    <!-- Note lunghe: arrivano con la tappa 2 -->
+    <!-- Note lunghe: griglia a 4 colonne, solo il titolo -->
     <section id="vista-lunghe" class="vista" hidden>
-      <p class="vuoto">Le note lunghe arrivano con la tappa 2.</p>
+      <h1 id="lunghe-titolo" class="titolo-pag"></h1>
+      <ul id="griglia" class="griglia"></ul>
+      <p id="lunghe-vuoto" class="vuoto" hidden>Nessuna nota.</p>
     </section>
 
     <!-- Note rapide -->
@@ -52,32 +60,87 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>
   </button>
 
+  <!-- Velo scuro dietro cassetto, schede e menu: toccandolo si chiude quello che c'è sopra -->
+  <div id="velo" class="velo" data-azione="chiudi-livello" hidden></div>
+
+  <!-- Cassetto delle cartelle, da sinistra -->
+  <nav id="cassetto" class="cassetto" aria-label="Cartelle" hidden>
+    <ul id="cassetto-elenco" class="cassetto-elenco"></ul>
+    <div class="cassetto-sep"></div>
+    <button class="cassetto-voce nuova" type="button" data-azione="nuova-cartella">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      Nuova cartella
+    </button>
+  </nav>
+
   <!-- Scheda che sale dal basso: scrivere o modificare una nota rapida -->
-  <div id="velo" class="velo" data-azione="chiudi-scheda" hidden></div>
   <section id="scheda" class="scheda" role="dialog" aria-label="Nota rapida" hidden>
+    <button id="scheda-elimina" class="btn-icona angolo" type="button" aria-label="Elimina" data-azione="elimina-rapida" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
+    </button>
     <textarea id="scheda-testo" class="scheda-testo" rows="1" lang="it" autocapitalize="sentences"
       autocomplete="off" enterkeyhint="done" aria-label="Testo"></textarea>
     <ul id="scheda-sotto" class="scheda-sotto"></ul>
     <div class="scheda-azioni">
+      <button class="btn-salva" type="button" data-azione="salva">Salva</button>
+      <span class="spazio"></span>
       <button class="btn-testo" type="button" data-azione="aggiungi-sotto">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v9a3 3 0 0 0 3 3h11M15 13l4 4-4 4"/></svg>
         Sottoattività
       </button>
-      <span class="spazio"></span>
-      <button id="scheda-elimina" class="btn-icona" type="button" aria-label="Elimina" data-azione="elimina" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
-      </button>
-      <button class="btn-salva" type="button" data-azione="salva">Salva</button>
     </div>
   </section>
 
-  <!-- Domanda sì/no: due pulsanti uguali e bianchi -->
+  <!-- Nota lunga: pagina intera -->
+  <section id="editor" class="editor" role="dialog" aria-label="Nota" hidden>
+    <div class="editor-barra">
+      <button class="btn-icona" type="button" aria-label="Indietro" data-azione="chiudi-livello">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <button id="editor-cartella" class="chip-cartella" type="button" data-azione="editor-cartella"></button>
+      <span class="spazio"></span>
+      <button id="editor-elimina" class="btn-icona" type="button" aria-label="Elimina" data-azione="elimina-lunga" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
+      </button>
+    </div>
+    <div class="editor-corpo">
+      <input id="editor-titolo" class="editor-titolo" type="text" lang="it" autocapitalize="sentences"
+        autocomplete="off" enterkeyhint="next" placeholder="Titolo" aria-label="Titolo">
+      <div id="editor-testo" class="editor-testo" contenteditable="true" lang="it" role="textbox"
+        aria-multiline="true" aria-label="Testo" autocapitalize="sentences"></div>
+    </div>
+    <div class="editor-strumenti">
+      <button class="btn-salva" type="button" data-azione="chiudi-livello">Salva</button>
+      <span class="spazio"></span>
+      <button id="btn-grassetto" class="btn-strumento" type="button" aria-label="Grassetto" aria-pressed="false" data-azione="grassetto">B</button>
+    </div>
+  </section>
+
+  <!-- Ricerca: in alto, trova e apre -->
+  <section id="ricerca" class="ricerca" role="dialog" aria-label="Cerca" hidden>
+    <div class="ricerca-campo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="ricerca-testo" type="search" lang="it" autocomplete="off" enterkeyhint="search" aria-label="Cerca">
+    </div>
+    <ul id="ricerca-risultati" class="ricerca-risultati"></ul>
+  </section>
+
+  <!-- Menu di azioni (tenendo premuto su una nota o su una cartella) -->
+  <div id="menu" class="menu-fondo" hidden>
+    <section class="menu" role="menu">
+      <ul id="menu-voci"></ul>
+    </section>
+  </div>
+
+  <!-- Domanda: due pulsanti uguali e bianchi; a volte con un campo da scrivere -->
   <div id="dialogo" class="dialogo" hidden>
     <div class="dialogo-riquadro" role="alertdialog" aria-labelledby="dialogo-testo">
       <p id="dialogo-testo"></p>
+      <input id="dialogo-campo" class="dialogo-campo" type="text" lang="it" autocomplete="off"
+        autocapitalize="sentences" enterkeyhint="done" aria-label="Nome" hidden>
       <div class="dialogo-pulsanti">
-        <button type="button" data-azione="dialogo-no">Annulla</button>
-        <button type="button" data-azione="dialogo-si">Elimina</button>
+        <button id="dialogo-no" type="button" data-azione="dialogo-no">Annulla</button>
+        <button id="dialogo-si" type="button" data-azione="dialogo-si">Elimina</button>
       </div>
     </div>
   </div>

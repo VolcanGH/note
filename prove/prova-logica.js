@@ -108,4 +108,63 @@ prova('id diversi anche se creati nello stesso istante', () => {
   assert.strictEqual(ids.size, 2000);
 });
 
+// ---- Note lunghe ----
+
+prova('testo semplice dall\'HTML: a capo, grassetto tolto, entità', () => {
+  assert.strictEqual(L.testoDaHtml('Riga 1<div><b>Riga</b> 2</div><div><br></div><div>A &amp; B&nbsp;&lt;3</div>'), 'Riga 1\nRiga 2\n\nA & B <3');
+  assert.strictEqual(L.testoDaHtml(''), '');
+  assert.strictEqual(L.testoDaHtml('<div>uno</div><div>due</div>'), 'uno\ndue');
+});
+
+prova('titolo della box: titolo, altrimenti prima riga, altrimenti «Senza titolo»', () => {
+  assert.strictEqual(L.titoloBox({ titolo: ' Spese ', testo: 'x' }), 'Spese');
+  assert.strictEqual(L.titoloBox({ titolo: '', testo: '\n  Benza 240€\nPernottamenti' }), 'Benza 240€');
+  assert.strictEqual(L.titoloBox({ titolo: '', testo: '' }), 'Senza titolo');
+});
+
+prova('nota lunga: vuota = niente da salvare; spostarla non cambia la data', () => {
+  const n = L.nuovaLunga(null, 100);
+  assert.strictEqual(L.aggiornaLunga(n, '  ', '<div><br></div>', null, 200), null);
+  const a = L.aggiornaLunga(n, 'Spese', 'Benza', null, 200);
+  assert.strictEqual(a.modificata, 200);
+  assert.strictEqual(a.testo, 'Benza');
+  const b = L.aggiornaLunga(a, 'Spese', 'Benza', 'cartella1', 300);
+  assert.strictEqual(b.modificata, 200);
+  assert.strictEqual(b.cartella, 'cartella1');
+  assert.ok(!L.ugualiLunghe(a, b));
+  assert.ok(L.ugualiLunghe(a, L.aggiornaLunga(a, 'Spese ', 'Benza', null, 400)));
+});
+
+prova('ordine note lunghe: fissate prima, poi dalla più recente; filtro per cartella', () => {
+  const mk = (t, m, c, f) => Object.assign(L.nuovaLunga(c, m), { titolo: t, fissata: !!f });
+  const lista = [mk('vecchia', 1, 'A'), mk('nuova', 5, null), mk('fissata', 2, 'A', true), mk('orfana', 3, 'X')];
+  assert.deepStrictEqual(L.ordinaLunghe(lista, 'tutte', ['A']).map(n => n.titolo), ['fissata', 'nuova', 'orfana', 'vecchia']);
+  assert.deepStrictEqual(L.ordinaLunghe(lista, 'A', ['A']).map(n => n.titolo), ['fissata', 'vecchia']);
+  assert.deepStrictEqual(L.ordinaLunghe(lista, 'senza', ['A']).map(n => n.titolo), ['nuova', 'orfana']);
+});
+
+prova('cartelle: in ordine alfabetico; nomi vuoti o doppi rifiutati', () => {
+  const c = [L.nuovaCartella('Varie'), L.nuovaCartella('casa'), L.nuovaCartella('Àuto')];
+  assert.deepStrictEqual(L.ordinaCartelle(c).map(x => x.nome), ['Àuto', 'casa', 'Varie']);
+  assert.ok(!L.nomeCartellaValido('  ', c));
+  assert.ok(!L.nomeCartellaValido('VARIE', c));
+  assert.ok(!L.nomeCartellaValido('auto', c));
+  assert.ok(L.nomeCartellaValido('Varie', c, c[0].id), 'rinominare con lo stesso nome deve andare');
+  assert.ok(L.nomeCartellaValido('Lavoro', c));
+});
+
+prova('ricerca: senza accenti né maiuscole, in lunghe e rapide, con estratto', () => {
+  const lunga = Object.assign(L.nuovaLunga(null, 1), { titolo: 'Spese', testo: 'Benza 240€ e pernottamenti a Perché' });
+  const r = L.nuovaRapida('Chiedere preventivo', [{ testo: 'Ditta Rossi' }]);
+  let ris = L.cerca('perche', [lunga], [r]);
+  assert.strictEqual(ris.length, 1);
+  assert.strictEqual(ris[0].tipo, 'lunga');
+  assert.ok(ris[0].estratto.indexOf('Perché') >= 0);
+  ris = L.cerca('SPESE', [lunga], [r]);
+  assert.strictEqual(ris[0].estratto, '', 'parola nel titolo: niente estratto');
+  ris = L.cerca('rossi', [lunga], [r]);
+  assert.deepStrictEqual(ris.map(x => [x.tipo, x.estratto]), [['rapida', 'Ditta Rossi']]);
+  assert.deepStrictEqual(L.cerca('   ', [lunga], [r]), []);
+});
+
 console.log('\n' + ok + ' prove superate');

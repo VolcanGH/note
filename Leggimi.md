@@ -23,12 +23,25 @@ Piano e decisioni: `Piano.md`.
 
 ## Note rapide: come funzionano
 
-- **+ giallo** → scrivi; **Invio** salva. «Sottoattività» aggiunge una riga; Invio in una sottoattività ne apre un'altra sotto; cancellando una sottoattività vuota si toglie.
+- **+ giallo** → scrivi; **Invio** salva (o **Salva**, in basso a sinistra). «Sottoattività» aggiunge una riga; Invio in una sottoattività ne apre un'altra sotto; cancellando una sottoattività vuota si toglie.
 - Le nuove note vanno **in alto**.
 - **Spunta** → la nota scende in «Completate» (richiudibile). Togliendo la spunta torna sopra. Le completate restano per sempre.
 - Titolo e sottoattività si spuntano **ognuno per conto suo**: anche con tutte le sottoattività fatte la nota resta sopra finché non spunti il titolo; spuntare il titolo non tocca le sottoattività.
-- Tocco sul testo → modifica. Il cestino nella scheda elimina (chiede conferma; non c'è un cestino da cui recuperare).
+- Tocco sul testo → modifica. Il cestino **in alto a destra** nella scheda elimina (chiede conferma; non c'è un cestino da cui recuperare).
+- Il testo con la casella spuntata è grigio e **barrato**.
 - Il tasto **Indietro** di Android chiude la scheda e salva.
+
+## Note lunghe: come funzionano
+
+- Griglia a **4 colonne**, nella box solo il titolo (o la prima riga del testo). Prima le fissate (pallino giallo), poi dalla modificata più di recente.
+- **Cartelle** nel cassetto: tre righe in alto a sinistra. «Tutte», le cartelle in ordine alfabetico, «Senza categoria», «Nuova cartella». Tenendo premuta una cartella: Rinomina / Elimina (le note restano, senza cartella).
+- **+ giallo** → nota nuova nella cartella in cui sei. In alto: indietro, cartella della nota (toccandola si cambia), cestino a destra. In basso: **Salva** a sinistra, **B** (grassetto) a destra.
+- Tenendo premuta una box: Fissa in alto / Sposta in… / Elimina.
+- Incollando un testo entra senza formattazione; resta solo il grassetto.
+
+## Ricerca
+
+La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare a maiuscole e accenti. Tocchi un risultato e si apre la nota.
 
 ## Icona
 

@@ -103,7 +103,134 @@
     return true;
   }
 
+  // ---- Note lunghe ---------------------------------------------------------
+
+  // Una nota lunga: titolo, testo (in HTML, con il grassetto), cartella, fissata in alto.
+  // "testo" è la copia senza formattazione: serve alla ricerca e al titolo della box.
+  function nuovaLunga(cartella, ora) {
+    var t = ora || Date.now();
+    return { id: nuovoId(), titolo: '', html: '', testo: '', cartella: cartella || null, fissata: false, creata: t, modificata: t };
+  }
+
+  // Dal testo con la formattazione al testo semplice, una riga per ogni a capo.
+  function testoDaHtml(html) {
+    return String(html || '')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<(div|p)(\s[^>]*)?>/gi, '\n')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'')
+      .replace(/&amp;/g, '&')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .replace(/^\s+|\s+$/g, '');
+  }
+
+  // Cosa si legge sulla box: il titolo, altrimenti la prima riga del testo.
+  function titoloBox(n) {
+    var t = pulisci(n.titolo);
+    if (t) return t;
+    var righe = String(n.testo || '').split('\n').map(pulisci).filter(Boolean);
+    if (righe.length) return righe[0].length > 80 ? righe[0].slice(0, 80) + '…' : righe[0];
+    return 'Senza titolo';
+  }
+
+  // Salvataggio dall'editor. Restituisce null se titolo e testo sono vuoti.
+  // La data di modifica cambia solo se cambiano titolo o testo (non spostando la nota di cartella).
+  function aggiornaLunga(n, titolo, html, cartella, ora) {
+    var c = {};
+    for (var k in n) c[k] = n[k];
+    c.titolo = pulisci(titolo);
+    c.html = String(html || '');
+    c.testo = testoDaHtml(c.html);
+    c.cartella = cartella || null;
+    if (c.titolo === '' && c.testo === '') return null;
+    if (c.titolo !== n.titolo || c.html !== n.html) c.modificata = ora || Date.now();
+    return c;
+  }
+
+  function ugualiLunghe(a, b) {
+    return !!a && !!b && pulisci(a.titolo) === pulisci(b.titolo) && a.html === b.html && (a.cartella || null) === (b.cartella || null);
+  }
+
+  // Le note da mostrare per una cartella: "tutte", "senza" (senza cartella o con una cartella che non c'è più) o l'id.
+  // Prima le fissate, poi dalla più recente.
+  function ordinaLunghe(lista, filtro, idsCartelle) {
+    var esiste = {};
+    (idsCartelle || []).forEach(function (id) { esiste[id] = true; });
+    return lista.filter(function (n) {
+      if (filtro === 'tutte') return true;
+      if (filtro === 'senza') return !n.cartella || !esiste[n.cartella];
+      return n.cartella === filtro;
+    }).sort(function (a, b) {
+      if (!!a.fissata !== !!b.fissata) return a.fissata ? -1 : 1;
+      return b.modificata - a.modificata;
+    });
+  }
+
+  // ---- Cartelle ------------------------------------------------------------
+
+  function nuovaCartella(nome, ora) { return { id: nuovoId(), nome: pulisci(nome), creata: ora || Date.now() }; }
+
+  function ordinaCartelle(lista) {
+    return lista.slice().sort(function (a, b) { return a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' }); });
+  }
+
+  // Un nome nuovo va bene se non è vuoto e non c'è già (maiuscole e accenti non contano).
+  function nomeCartellaValido(nome, lista, escludiId) {
+    var n = normalizza(pulisci(nome));
+    if (!n) return false;
+    return !lista.some(function (c) { return c.id !== escludiId && normalizza(c.nome) === n; });
+  }
+
+  // ---- Ricerca -------------------------------------------------------------
+
+  // Minuscole e senza accenti: "Perché" si trova scrivendo "perche".
+  function normalizza(s) {
+    return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  }
+
+  // Un pezzetto di testo attorno a dove si trova la parola cercata.
+  function estratto(testo, q) {
+    var piatto = String(testo || '').replace(/\s+/g, ' ');
+    var i = normalizza(piatto).indexOf(q);
+    if (i < 0) return '';
+    var da = Math.max(0, i - 25), a = Math.min(piatto.length, i + q.length + 45);
+    return (da > 0 ? '…' : '') + piatto.slice(da, a).trim() + (a < piatto.length ? '…' : '');
+  }
+
+  // Cerca nelle note lunghe (titolo e testo) e nelle rapide (testo e sottoattività).
+  // L'estratto c'è solo se la parola non è già nel titolo.
+  function cerca(domanda, lunghe, rapide) {
+    var q = normalizza(pulisci(domanda));
+    if (!q) return [];
+    var risultati = [];
+    lunghe.slice().sort(function (a, b) { return b.modificata - a.modificata; }).forEach(function (n) {
+      var tit = titoloBox(n);
+      if (normalizza(tit).indexOf(q) >= 0) risultati.push({ tipo: 'lunga', id: n.id, titolo: tit, estratto: '' });
+      else if (normalizza(n.testo).indexOf(q) >= 0) risultati.push({ tipo: 'lunga', id: n.id, titolo: tit, estratto: estratto(n.testo, q) });
+    });
+    var o = ordinaRapide(rapide);
+    o.aperte.concat(o.completate).forEach(function (r) {
+      if (normalizza(r.testo).indexOf(q) >= 0) { risultati.push({ tipo: 'rapida', id: r.id, titolo: r.testo, estratto: '', fatta: r.fatta }); return; }
+      var s = (r.sotto || []).find(function (x) { return normalizza(x.testo).indexOf(q) >= 0; });
+      if (s) risultati.push({ tipo: 'rapida', id: r.id, titolo: r.testo, estratto: s.testo, fatta: r.fatta });
+    });
+    return risultati;
+  }
+
   var Logica = {
+    nuovaLunga: nuovaLunga,
+    testoDaHtml: testoDaHtml,
+    titoloBox: titoloBox,
+    aggiornaLunga: aggiornaLunga,
+    ugualiLunghe: ugualiLunghe,
+    ordinaLunghe: ordinaLunghe,
+    nuovaCartella: nuovaCartella,
+    ordinaCartelle: ordinaCartelle,
+    nomeCartellaValido: nomeCartellaValido,
+    normalizza: normalizza,
+    cerca: cerca,
     nuovoId: nuovoId,
     nuovaRapida: nuovaRapida,
     nuovaSotto: nuovaSotto,
