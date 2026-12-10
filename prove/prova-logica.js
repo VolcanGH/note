@@ -202,4 +202,27 @@ prova('foglio più largo o più stretto: tratti e spessori si adattano', () => {
   assert.strictEqual(s[0].spessore, 2);
 });
 
+// ---- Foto ----
+
+const FOTO = id => '<div><img data-foto="' + id + '"></div>';
+
+prova('foto: id nel testo, nota con solo foto si salva e si chiama «Foto»', () => {
+  assert.deepStrictEqual(L.fotoUsate('a' + FOTO('f1') + FOTO('f2') + IMG('d1')), ['f1', 'f2']);
+  const s = L.aggiornaLunga(L.nuovaLunga(null, 1), '', FOTO('f1'), null, 2, {});
+  assert.ok(s, 'non salvata');
+  assert.strictEqual(L.titoloBox(s), 'Foto');
+});
+
+prova('foto rimpicciolita: lato lungo 1600, proporzioni giuste, le piccole restano', () => {
+  assert.deepStrictEqual(L.misuraRidotta(4000, 3000, 1600), { l: 1600, a: 1200 });
+  assert.deepStrictEqual(L.misuraRidotta(3000, 4000, 1600), { l: 1200, a: 1600 });
+  assert.deepStrictEqual(L.misuraRidotta(800, 600, 1600), { l: 800, a: 600 });
+});
+
+prova('foto da scrivere e da buttare al salvataggio', () => {
+  const d = L.fotoDaSistemare(FOTO('a') + FOTO('b'), FOTO('b') + FOTO('c'));
+  assert.deepStrictEqual(d, { nuove: ['c'], tolte: ['a'] });
+  assert.deepStrictEqual(L.fotoDaSistemare('', ''), { nuove: [], tolte: [] });
+});
+
 console.log('\n' + ok + ' prove superate');

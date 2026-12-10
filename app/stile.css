@@ -229,6 +229,16 @@ main { padding: 6px 0 110px; }
 .blocco-disegno { margin: 6px 0; }
 .blocco-disegno img { display: block; max-width: 100%; height: auto; border: 1px solid var(--linea); border-radius: 10px; cursor: pointer; }
 
+/* Foto dentro la nota: come i disegni, un blocco che si tocca per vederla grande */
+.blocco-foto { margin: 6px 0; }
+.blocco-foto img { display: block; max-width: 100%; height: auto; min-height: 60px; border-radius: 10px; background: var(--tasto); cursor: pointer; }
+
+/* Foto a schermo intero */
+.visore { position: fixed; inset: 0; z-index: 14; background: #000; display: flex; flex-direction: column; }
+.visore .btn-icona svg { stroke: #fff; }
+.visore-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 0 calc(12px + env(safe-area-inset-bottom)); }
+.visore-area img { max-width: 100%; max-height: 100%; object-fit: contain; }
+
 /* ---- Foglio da disegno ------------------------------------------------ */
 .foglio {
   position: fixed; inset: 0; z-index: 14;

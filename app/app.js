@@ -152,10 +152,14 @@
     return Archivio.salva('lunghe', nota).catch(erroreArchivio);
   }
 
+  // Con la nota se ne vanno anche le sue foto.
   function eliminaLunga(id) {
+    var nota = trova(stato.lunghe, id);
     stato.lunghe = stato.lunghe.filter(function (n) { return n.id !== id; });
     disegnaLunghe();
-    return Archivio.elimina('lunghe', id).catch(erroreArchivio);
+    return Archivio.elimina('lunghe', id).then(function () {
+      if (nota) Logica.fotoUsate(nota.html).forEach(function (f) { Archivio.elimina('foto', f).catch(erroreArchivio); });
+    }).catch(erroreArchivio);
   }
 
   function salvaCartella(c) {
@@ -387,8 +391,13 @@
         if (tag === 'BR') { a.appendChild(document.createElement('br')); return; }
         if (tag === 'IMG') {
           // Solo i disegni dell'app: immagine PNG dentro il testo, con il suo id.
-          var src = n.getAttribute('src') || '', idDis = n.getAttribute('data-disegno');
-          if (idDis && src.indexOf('data:image/png;base64,') === 0) {
+          var src = n.getAttribute('src') || '', idDis = n.getAttribute('data-disegno'), idFoto = n.getAttribute('data-foto');
+          if (idFoto) {
+            // Della foto nel testo resta solo l'id: l'immagine sta nell'archivio delle foto.
+            var f = document.createElement('img');
+            f.setAttribute('data-foto', idFoto);
+            a.appendChild(f);
+          } else if (idDis && src.indexOf('data:image/png;base64,') === 0) {
             var im = document.createElement('img');
             im.setAttribute('src', src);
             im.setAttribute('data-disegno', idDis);
@@ -415,12 +424,14 @@
     stato.editor = {
       originale: nota || null,
       cartella: nota ? (trova(stato.cartelle, nota.cartella) ? nota.cartella : null) : cartellaIniziale(),
-      disegni: JSON.parse(JSON.stringify((nota && nota.disegni) || {}))
+      disegni: JSON.parse(JSON.stringify((nota && nota.disegni) || {})),
+      fotoNuove: {},   // foto aggiunte adesso: { id: immagine } — vanno nell'archivio solo al salvataggio
+      url: {}          // indirizzi temporanei delle foto mostrate, da liberare alla chiusura
     };
     stato.scarta = false;
     $('editor-titolo').value = nota ? nota.titolo : '';
     $('editor-testo').innerHTML = nota ? nota.html : '';
-    preparaBlocchiDisegno();
+    preparaBlocchi();
     $('editor-elimina').hidden = !nota;
     $('editor-cartella').textContent = nomeCartella(stato.editor.cartella) + ' ▾';
     $('editor').hidden = false;
@@ -440,6 +451,8 @@
     stato.editor = null;
     stato.scarta = false;
     $('editor').hidden = true;
+    $('editor-testo').innerHTML = ''; // libera le foto mostrate
+    Object.keys(e.url).forEach(function (id) { URL.revokeObjectURL(e.url[id]); });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (scarta) return;
 
@@ -448,7 +461,18 @@
     if (!nuova) return; // vuota: una nuova non si crea, una vecchia resta com'era
     if (e.originale && Logica.ugualiLunghe(e.originale, nuova)) return;
     if (!e.originale) nuova.creata = nuova.modificata = Date.now();
-    salvaLunga(nuova);
+    // Prima le foto nuove nell'archivio, poi la nota: così la nota non punta mai a una foto che non c'è.
+    var foto = Logica.fotoDaSistemare(e.originale ? e.originale.html : '', nuova.html);
+    Promise.all(foto.nuove.filter(function (id) { return e.fotoNuove[id]; }).map(function (id) {
+      return Archivio.salva('foto', { id: id, immagine: e.fotoNuove[id] });
+    })).then(function () {
+      metti(stato.lunghe, nuova);
+      disegnaLunghe();
+      return Archivio.salva('lunghe', nuova);
+    }).then(function () {
+      // Le foto tolte dalla nota si buttano solo quando la nota nuova è salvata davvero.
+      foto.tolte.forEach(function (id) { Archivio.elimina('foto', id).catch(erroreArchivio); });
+    }).catch(erroreArchivio);
   }
 
   function aggiornaGrassetto() {
@@ -472,10 +496,11 @@
   var corrente = null;      // tratto in corso: { ..., dito: pointerId }
   var fotogramma = 0;
 
-  // Ogni disegno nel testo sta in un blocco tutto suo, che non si scrive: si tocca per riaprirlo.
-  function preparaBlocchiDisegno() {
+  // Ogni disegno o foto nel testo sta in un blocco tutto suo, che non si scrive: si tocca per aprirlo.
+  // Le foto si caricano dall'archivio (nel testo c'è solo il loro id).
+  function preparaBlocchi() {
     var t = $('editor-testo');
-    Array.prototype.forEach.call(t.querySelectorAll('img[data-disegno]'), function (img) {
+    Array.prototype.forEach.call(t.querySelectorAll('img[data-disegno], img[data-foto]'), function (img) {
       var p = img.parentNode;
       if (!(p !== t && p.tagName === 'DIV' && p.childNodes.length === 1)) {
         var d = document.createElement('div');
@@ -483,9 +508,22 @@
         d.appendChild(img);
         p = d;
       }
-      p.className = 'blocco-disegno';
+      p.className = img.dataset.foto ? 'blocco-foto' : 'blocco-disegno';
       p.contentEditable = 'false';
+      if (img.dataset.foto) mostraFoto(img);
     });
+  }
+
+  function mostraFoto(img) {
+    var e = stato.editor, id = img.dataset.foto;
+    if (!e) return;
+    if (e.url[id]) { img.src = e.url[id]; return; }
+    var nuova = e.fotoNuove[id];
+    (nuova ? Promise.resolve({ immagine: nuova }) : Archivio.uno('foto', id)).then(function (rec) {
+      if (!rec || !rec.immagine || stato.editor !== e) return;
+      e.url[id] = URL.createObjectURL(rec.immagine);
+      img.src = e.url[id];
+    }).catch(function (err) { console.error(err); });
   }
 
   // Dov'era il cursore nel testo, per mettere lì sotto il disegno nuovo.
@@ -643,35 +681,101 @@
     var png = Tela.esporta(d.tratti, w, lim.y0, lim.y1, Math.min(2, window.devicePixelRatio || 1));
     stato.editor.disegni[d.id] = { l: w, tratti: d.tratti };
     if (d.img) d.img.src = png;
-    else inserisciDisegno(d.id, png, d.range);
+    else {
+      var img = document.createElement('img');
+      img.src = png;
+      img.dataset.disegno = d.id;
+      img.alt = 'Disegno';
+      inserisciBlocco(img, 'blocco-disegno', d.range, null);
+    }
   }
 
   function togliBlocco(img) {
-    var b = img.closest('.blocco-disegno') || img;
+    var b = img.closest('.blocco-disegno, .blocco-foto') || img;
     b.remove();
   }
 
-  // Il disegno nuovo va sotto la riga dove c'era il cursore (in fondo se il cursore non c'era).
-  function inserisciDisegno(id, png, range) {
+  // Un disegno o una foto nuova va sotto la riga dove c'era il cursore (in fondo se il cursore non c'era),
+  // oppure subito dopo il blocco "dopo" (più foto scelte insieme vanno una sotto l'altra).
+  function inserisciBlocco(img, classe, range, dopo) {
     var t = $('editor-testo');
     var blocco = document.createElement('div');
-    var img = document.createElement('img');
-    img.src = png;
-    img.dataset.disegno = id;
-    img.alt = 'Disegno';
     blocco.appendChild(img);
-    blocco.className = 'blocco-disegno';
+    blocco.className = classe;
     blocco.contentEditable = 'false';
-    var riga = range ? range.startContainer : null;
+    var riga = dopo || (range ? range.startContainer : null);
     while (riga && riga.parentNode !== t) riga = riga.parentNode;
     if (riga) t.insertBefore(blocco, riga.nextSibling);
     else t.appendChild(blocco);
-    // Una riga vuota dopo il disegno, per continuare a scrivere.
-    if (!blocco.nextSibling || (blocco.nextSibling.classList && blocco.nextSibling.classList.contains('blocco-disegno'))) {
+    // Una riga vuota dopo il blocco, per continuare a scrivere.
+    var poi = blocco.nextSibling;
+    if (!poi || (poi.classList && (poi.classList.contains('blocco-disegno') || poi.classList.contains('blocco-foto')))) {
       var vuota = document.createElement('div');
       vuota.appendChild(document.createElement('br'));
       t.insertBefore(vuota, blocco.nextSibling);
     }
+    return blocco;
+  }
+
+  // ---- 7c. Foto --------------------------------------------------------------
+
+  var LATO_FOTO = 1600; // lato lungo massimo, in pixel
+
+  // La foto del telefono (anche 4000 px e qualche MB) diventa un JPEG da 1600 px: pochi centinaia di KB.
+  function rimpicciolisci(file) {
+    return new Promise(function (ok, ko) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        var m = Logica.misuraRidotta(img.naturalWidth, img.naturalHeight, LATO_FOTO);
+        var c = document.createElement('canvas');
+        c.width = m.l;
+        c.height = m.a;
+        var ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, m.l, m.a);
+        ctx.drawImage(img, 0, 0, m.l, m.a);
+        URL.revokeObjectURL(url);
+        c.toBlob(function (b) { if (b) ok(b); else ko(new Error('Foto non convertita')); }, 'image/jpeg', 0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); ko(new Error('Formato non supportato')); };
+      img.src = url;
+    });
+  }
+
+  var rangeFoto = null; // dov'era il cursore quando si è toccato il pulsante delle foto
+
+  // Le foto scelte entrano una sotto l'altra, nell'ordine scelto.
+  function aggiungiFoto(files) {
+    var e = stato.editor;
+    if (!e || !files.length) return;
+    var range = rangeFoto, dopo = null, saltate = 0;
+    rangeFoto = null;
+    files.reduce(function (catena, file) {
+      return catena.then(function () {
+        return rimpicciolisci(file).then(function (immagine) {
+          if (stato.editor !== e) return;
+          var id = Logica.nuovoId();
+          e.fotoNuove[id] = immagine;
+          var img = document.createElement('img');
+          img.dataset.foto = id;
+          img.alt = 'Foto';
+          dopo = inserisciBlocco(img, 'blocco-foto', range, dopo);
+          mostraFoto(img);
+        }, function (err) { console.error(err); saltate++; });
+      });
+    }, Promise.resolve()).then(function () {
+      if (saltate) alert(saltate === 1 ? 'Una foto non si è potuta aprire.' : saltate + ' foto non si sono potute aprire.');
+    });
+  }
+
+  var fotoAperta = null; // l'immagine nella nota mostrata a schermo intero
+
+  function apriVisore(img) {
+    fotoAperta = img;
+    $('visore-img').src = img.src;
+    $('visore').hidden = false;
+    apriLivello(function () { $('visore').hidden = true; $('visore-img').removeAttribute('src'); fotoAperta = null; });
   }
 
   // ---- 8. Ricerca ------------------------------------------------------------
@@ -913,6 +1017,22 @@
       apriMenu('Cartella', vociCartelle(stato.editor.cartella, impostaCartellaEditor));
     },
 
+    // -- foto
+    foto: function () {
+      rangeFoto = rangeNelTesto();
+      $('input-foto').value = '';
+      $('input-foto').click();
+    },
+
+    'elimina-foto': function () {
+      var img = fotoAperta;
+      if (!img) return;
+      chiedi({ testo: 'Eliminare la foto?' }, function () {
+        togliBlocco(img);
+        return 2; // la domanda e la foto a schermo intero
+      });
+    },
+
     // -- disegno
     disegna: function () { apriDisegno(null); },
 
@@ -1036,14 +1156,20 @@
   // I pulsanti della scheda e il grassetto non devono togliere la tastiera mentre si scrive.
   ['scheda', 'editor'].forEach(function (id) {
     $(id).addEventListener('mousedown', function (e) {
-      if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"], [data-azione="grassetto"], [data-azione="disegna"]')) e.preventDefault();
+      if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"], [data-azione="grassetto"], [data-azione="disegna"], [data-azione="foto"]')) e.preventDefault();
     });
   });
 
-  // Toccando un disegno nella nota lo si riapre per correggerlo.
+  // Toccando un disegno nella nota lo si riapre per correggerlo; toccando una foto la si vede grande.
   $('editor-testo').addEventListener('click', function (e) {
-    var img = e.target.closest('img[data-disegno]');
-    if (img) { e.preventDefault(); apriDisegno(img); }
+    var dis = e.target.closest('img[data-disegno]');
+    if (dis) { e.preventDefault(); apriDisegno(dis); return; }
+    var foto = e.target.closest('img[data-foto]');
+    if (foto && foto.src) { e.preventDefault(); apriVisore(foto); }
+  });
+
+  $('input-foto').addEventListener('change', function () {
+    aggiungiFoto(Array.prototype.slice.call(this.files || []));
   });
 
   $('scheda-testo').addEventListener('input', function () {

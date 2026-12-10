@@ -4,10 +4,11 @@
   'use strict';
 
   var NOME_DB = 'note';
-  var VERSIONE_DB = 1;
+  // 2 = aggiunto il deposito delle foto (le note già scritte restano dove sono).
+  var VERSIONE_DB = 2;
   // Depositi creati già adesso, anche se note lunghe e cartelle arrivano con la tappa 2:
   // così non serve cambiare la struttura dell'archivio più avanti.
-  var DEPOSITI = ['rapide', 'lunghe', 'cartelle', 'impostazioni'];
+  var DEPOSITI = ['rapide', 'lunghe', 'cartelle', 'impostazioni', 'foto'];
 
   var aperto = null;
 
@@ -28,7 +29,8 @@
         ok(db);
       };
       richiesta.onerror = function () { aperto = null; ko(richiesta.error); };
-      richiesta.onblocked = function () { ko(new Error('Archivio bloccato da un\'altra finestra dell\'app')); };
+      // Una finestra vecchia dell'app tiene aperto l'archivio: si aspetta che lo chiuda (lo fa da sola, vedi onversionchange).
+      richiesta.onblocked = function () { console.warn('Archivio in attesa: un\'altra finestra dell\'app lo sta usando'); };
     });
     return aperto;
   }
@@ -48,6 +50,7 @@
   }
 
   var Archivio = {
+    uno: function (deposito, id) { return operazione(deposito, 'readonly', function (s) { return s.get(id); }); },
     tutte: function (deposito) { return operazione(deposito, 'readonly', function (s) { return s.getAll(); }); },
     salva: function (deposito, oggetto) { return operazione(deposito, 'readwrite', function (s) { return s.put(oggetto); }); },
     elimina: function (deposito, id) { return operazione(deposito, 'readwrite', function (s) { return s.delete(id); }); }

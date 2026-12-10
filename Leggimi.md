@@ -47,6 +47,14 @@ Piano e decisioni: `Piano.md`.
 - Colore e spessore restano quelli dell'ultima volta; la gomma riparte spenta.
 - Nella nota il disegno è un'immagine; i tratti sono salvati a parte (`nota.disegni`) per poterlo riaprire.
 
+## Foto
+
+- Nella nota, l'icona **foto** in basso apre la scelta del telefono (fotocamera o galleria); se ne possono scegliere più di una.
+- Ogni foto viene **rimpicciolita** (lato lungo 1600 px, JPEG): da qualche MB a poche centinaia di KB.
+- Entra sotto la riga dove c'era il cursore; più foto vanno una sotto l'altra.
+- Toccandola si vede **a schermo intero**; il cestino in alto a destra la toglie dalla nota.
+- Le foto stanno in un archivio a parte (deposito `foto`, archivio versione 2): nel testo della nota c'è solo il loro id. Si scrivono quando si salva la nota; quelle tolte dalla nota, o di una nota eliminata, si buttano.
+
 ## Ricerca
 
 La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare a maiuscole e accenti. Tocchi un risultato e si apre la nota.

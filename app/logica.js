@@ -133,7 +133,33 @@
     var righe = String(n.testo || '').split('\n').map(pulisci).filter(Boolean);
     if (righe.length) return righe[0].length > 80 ? righe[0].slice(0, 80) + '…' : righe[0];
     if (disegniUsati(n.html).length) return 'Disegno';
+    if (fotoUsate(n.html).length) return 'Foto';
     return 'Senza titolo';
+  }
+
+  // ---- Foto ----------------------------------------------------------------
+  // Una foto sta nel testo come <img data-foto="id"> (senza l'immagine dentro);
+  // l'immagine vera è nell'archivio "foto", così le note restano leggere.
+
+  function fotoUsate(html) {
+    var ids = [], re = /data-foto="([^"]+)"/g, m;
+    while ((m = re.exec(String(html || '')))) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+    return ids;
+  }
+
+  // Le misure della foto rimpicciolita: il lato lungo al massimo "lato", le proporzioni restano.
+  function misuraRidotta(larghezza, altezza, lato) {
+    var f = Math.min(1, lato / Math.max(larghezza, altezza, 1));
+    return { l: Math.max(1, Math.round(larghezza * f)), a: Math.max(1, Math.round(altezza * f)) };
+  }
+
+  // Quali foto scrivere e quali buttare quando si salva una nota.
+  function fotoDaSistemare(htmlPrima, htmlDopo) {
+    var prima = fotoUsate(htmlPrima), dopo = fotoUsate(htmlDopo);
+    return {
+      nuove: dopo.filter(function (id) { return prima.indexOf(id) < 0; }),
+      tolte: prima.filter(function (id) { return dopo.indexOf(id) < 0; })
+    };
   }
 
   // ---- Disegni -------------------------------------------------------------
@@ -189,7 +215,7 @@
     var tutti = disegni || n.disegni || {};
     c.disegni = {};
     usati.forEach(function (id) { if (tutti[id]) c.disegni[id] = tutti[id]; });
-    if (c.titolo === '' && c.testo === '' && usati.length === 0) return null;
+    if (c.titolo === '' && c.testo === '' && usati.length === 0 && fotoUsate(c.html).length === 0) return null;
     if (c.titolo !== n.titolo || c.html !== n.html) c.modificata = ora || Date.now();
     return c;
   }
@@ -265,6 +291,9 @@
   }
 
   var Logica = {
+    fotoUsate: fotoUsate,
+    misuraRidotta: misuraRidotta,
+    fotoDaSistemare: fotoDaSistemare,
     disegniUsati: disegniUsati,
     limitiVerticali: limitiVerticali,
     scalaTratti: scalaTratti,
