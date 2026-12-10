@@ -112,7 +112,48 @@
     <div class="editor-strumenti">
       <button class="btn-salva" type="button" data-azione="chiudi-livello">Salva</button>
       <span class="spazio"></span>
+      <button class="btn-icona" type="button" aria-label="Disegna" data-azione="disegna">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/></svg>
+      </button>
       <button id="btn-grassetto" class="btn-strumento" type="button" aria-label="Grassetto" aria-pressed="false" data-azione="grassetto">B</button>
+    </div>
+  </section>
+
+  <!-- Foglio da disegno: pagina intera sopra la nota -->
+  <section id="foglio" class="foglio" role="dialog" aria-label="Disegno" hidden>
+    <div class="editor-barra">
+      <button class="btn-icona" type="button" aria-label="Indietro" data-azione="chiudi-livello">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <span class="spazio"></span>
+      <button id="foglio-elimina" class="btn-icona" type="button" aria-label="Elimina il disegno" data-azione="elimina-disegno" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5"/></svg>
+      </button>
+    </div>
+    <div id="foglio-area" class="foglio-area"><canvas id="tela"></canvas></div>
+    <div class="foglio-strumenti">
+      <div class="foglio-riga">
+        <button class="colore" type="button" data-azione="colore" data-colore="#1A1A1A" aria-label="Nero"></button>
+        <button class="colore" type="button" data-azione="colore" data-colore="#E53935" aria-label="Rosso"></button>
+        <button class="colore" type="button" data-azione="colore" data-colore="#1E6FD9" aria-label="Blu"></button>
+        <button class="colore" type="button" data-azione="colore" data-colore="#2E9E44" aria-label="Verde"></button>
+        <button class="colore" type="button" data-azione="colore" data-colore="#FFB800" aria-label="Giallo"></button>
+        <span class="foglio-sep"></span>
+        <button class="spessore" type="button" data-azione="spessore" data-spessore="2" aria-label="Sottile"><i style="width:5px;height:5px"></i></button>
+        <button class="spessore" type="button" data-azione="spessore" data-spessore="4" aria-label="Medio"><i style="width:8px;height:8px"></i></button>
+        <button class="spessore" type="button" data-azione="spessore" data-spessore="8" aria-label="Spesso"><i style="width:13px;height:13px"></i></button>
+        <span class="foglio-sep"></span>
+        <button id="btn-gomma" class="btn-strumento gomma" type="button" data-azione="gomma" aria-label="Gomma" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 20 9l-9.5 9.5H6L3.5 16Z M11 9l4.5 4.5 M9 20.5h11"/></svg>
+        </button>
+      </div>
+      <div class="foglio-riga">
+        <button class="btn-salva" type="button" data-azione="chiudi-livello">Salva</button>
+        <span class="spazio"></span>
+        <button class="btn-icona" type="button" aria-label="Annulla l'ultimo tratto" data-azione="annulla-tratto">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+      </div>
     </div>
   </section>
 
@@ -148,6 +189,7 @@
   <script src="versione.js"></script>
   <script src="logica.js"></script>
   <script src="db.js"></script>
+  <script src="disegno.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

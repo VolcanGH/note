@@ -22,8 +22,17 @@
     scarta: false,    // alla chiusura non salvare (la nota è stata eliminata)
     menu: null,       // voci del menu aperto
     dialogo: null,    // { fai, campo }
+    disegno: null,    // disegno aperto: { id, tratti, l, img, range, scarta }
+    strumento: leggiStrumento(),
     ultimoMenuTenuto: 0
   };
+
+  // Colore e spessore usati l'ultima volta (la gomma riparte sempre spenta).
+  function leggiStrumento() {
+    var s = {};
+    try { s = JSON.parse(localStorage.getItem('note.strumento') || '{}'); } catch (e) { s = {}; }
+    return { colore: s.colore || '#1A1A1A', spessore: s.spessore || 4, gomma: false };
+  }
 
   var $ = function (id) { return document.getElementById(id); };
 
@@ -376,6 +385,17 @@
         if (n.nodeType !== 1) return;
         var tag = n.tagName;
         if (tag === 'BR') { a.appendChild(document.createElement('br')); return; }
+        if (tag === 'IMG') {
+          // Solo i disegni dell'app: immagine PNG dentro il testo, con il suo id.
+          var src = n.getAttribute('src') || '', idDis = n.getAttribute('data-disegno');
+          if (idDis && src.indexOf('data:image/png;base64,') === 0) {
+            var im = document.createElement('img');
+            im.setAttribute('src', src);
+            im.setAttribute('data-disegno', idDis);
+            a.appendChild(im);
+          }
+          return;
+        }
         if (tag === 'DIV' || tag === 'P') { var d = document.createElement('div'); copia(n, d); a.appendChild(d); return; }
         var peso = n.style && n.style.fontWeight;
         if (tag === 'B' || tag === 'STRONG' || peso === 'bold' || Number(peso) >= 600) {
@@ -392,10 +412,15 @@
   }
 
   function apriEditor(nota) {
-    stato.editor = { originale: nota || null, cartella: nota ? (trova(stato.cartelle, nota.cartella) ? nota.cartella : null) : cartellaIniziale() };
+    stato.editor = {
+      originale: nota || null,
+      cartella: nota ? (trova(stato.cartelle, nota.cartella) ? nota.cartella : null) : cartellaIniziale(),
+      disegni: JSON.parse(JSON.stringify((nota && nota.disegni) || {}))
+    };
     stato.scarta = false;
     $('editor-titolo').value = nota ? nota.titolo : '';
     $('editor-testo').innerHTML = nota ? nota.html : '';
+    preparaBlocchiDisegno();
     $('editor-elimina').hidden = !nota;
     $('editor-cartella').textContent = nomeCartella(stato.editor.cartella) + ' ▾';
     $('editor').hidden = false;
@@ -419,7 +444,7 @@
     if (scarta) return;
 
     var base = e.originale || Logica.nuovaLunga(e.cartella);
-    var nuova = Logica.aggiornaLunga(base, titolo, html, e.cartella);
+    var nuova = Logica.aggiornaLunga(base, titolo, html, e.cartella, undefined, e.disegni);
     if (!nuova) return; // vuota: una nuova non si crea, una vecchia resta com'era
     if (e.originale && Logica.ugualiLunghe(e.originale, nuova)) return;
     if (!e.originale) nuova.creata = nuova.modificata = Date.now();
@@ -436,6 +461,217 @@
     if (!stato.editor) return;
     stato.editor.cartella = id;
     $('editor-cartella').textContent = nomeCartella(id) + ' ▾';
+  }
+
+  // ---- 7b. Disegno -----------------------------------------------------------
+  // Il foglio prende tutto lo schermo; i tratti sono in pixel del foglio.
+  // Due tele: "fissi" tiene i tratti già fatti, quella visibile ci aggiunge il tratto che si sta facendo.
+
+  var tela = $('tela');
+  var fissi = document.createElement('canvas');
+  var corrente = null;      // tratto in corso: { ..., dito: pointerId }
+  var fotogramma = 0;
+
+  // Ogni disegno nel testo sta in un blocco tutto suo, che non si scrive: si tocca per riaprirlo.
+  function preparaBlocchiDisegno() {
+    var t = $('editor-testo');
+    Array.prototype.forEach.call(t.querySelectorAll('img[data-disegno]'), function (img) {
+      var p = img.parentNode;
+      if (!(p !== t && p.tagName === 'DIV' && p.childNodes.length === 1)) {
+        var d = document.createElement('div');
+        p.insertBefore(d, img);
+        d.appendChild(img);
+        p = d;
+      }
+      p.className = 'blocco-disegno';
+      p.contentEditable = 'false';
+    });
+  }
+
+  // Dov'era il cursore nel testo, per mettere lì sotto il disegno nuovo.
+  function rangeNelTesto() {
+    var s = window.getSelection();
+    if (!s.rangeCount) return null;
+    var r = s.getRangeAt(0);
+    return $('editor-testo').contains(r.startContainer) ? r.cloneRange() : null;
+  }
+
+  function apriDisegno(img) {
+    if (!stato.editor) return;
+    var id = img ? img.dataset.disegno : Logica.nuovoId();
+    var esistente = img ? stato.editor.disegni[id] : null;
+    stato.disegno = {
+      id: id,
+      tratti: esistente ? JSON.parse(JSON.stringify(esistente.tratti)) : [],
+      l: esistente ? esistente.l : null,
+      img: img || null,
+      range: img ? null : rangeNelTesto(),
+      scarta: false
+    };
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    stato.strumento.gomma = false; // si riparte sempre con la penna
+    $('foglio-elimina').hidden = !img;
+    disegnaStrumenti();
+    $('foglio').hidden = false;
+    apriLivello(finisciDisegno);
+    preparaTela();
+  }
+
+  // Misura il foglio e ridisegna (anche quando cambia misura, per esempio chiudendo la tastiera).
+  function preparaTela() {
+    var d = stato.disegno;
+    if (!d) return;
+    var area = $('foglio-area');
+    var w = area.clientWidth, h = area.clientHeight;
+    if (!w || !h) return;
+    var dpr = window.devicePixelRatio || 1;
+    [tela, fissi].forEach(function (c) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); });
+    tela.style.width = w + 'px';
+    tela.style.height = h + 'px';
+    if (d.l && Math.abs(d.l - w) > 1) d.tratti = Logica.scalaTratti(d.tratti, w / d.l);
+    d.l = w;
+    ricostruisciFissi();
+  }
+
+  function ricostruisciFissi() {
+    var dpr = window.devicePixelRatio || 1;
+    var f = fissi.getContext('2d');
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    f.clearRect(0, 0, fissi.width, fissi.height);
+    f.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Tela.disegnaTratti(f, stato.disegno ? stato.disegno.tratti : [], 0);
+    mostraTela();
+  }
+
+  function mostraTela() {
+    fotogramma = 0;
+    var dpr = window.devicePixelRatio || 1;
+    var ctx = tela.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, tela.width, tela.height);
+    ctx.drawImage(fissi, 0, 0);
+    if (corrente) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      Tela.disegnaTratto(ctx, corrente, 0);
+    }
+  }
+
+  function richiediFotogramma() {
+    if (!fotogramma) fotogramma = requestAnimationFrame(mostraTela);
+  }
+
+  function punto(e) {
+    var r = tela.getBoundingClientRect();
+    return [Math.round((e.clientX - r.left) * 10) / 10, Math.round((e.clientY - r.top) * 10) / 10];
+  }
+
+  tela.addEventListener('pointerdown', function (e) {
+    if (!stato.disegno || corrente) return; // un dito solo alla volta
+    e.preventDefault();
+    tela.setPointerCapture(e.pointerId);
+    var s = stato.strumento;
+    corrente = { colore: s.colore, spessore: s.gomma ? 22 : s.spessore, gomma: s.gomma, punti: [punto(e)], dito: e.pointerId };
+    richiediFotogramma();
+  });
+
+  tela.addEventListener('pointermove', function (e) {
+    if (!corrente || e.pointerId !== corrente.dito) return;
+    var eventi = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    if (!eventi.length) eventi = [e];
+    eventi.forEach(function (ev) {
+      var p = punto(ev), u = corrente.punti[corrente.punti.length - 1];
+      if (Math.abs(p[0] - u[0]) + Math.abs(p[1] - u[1]) >= 1.5) corrente.punti.push(p);
+    });
+    richiediFotogramma();
+  });
+
+  function fineTratto(e) {
+    if (!corrente || e.pointerId !== corrente.dito) return;
+    var t = { colore: corrente.colore, spessore: corrente.spessore, gomma: corrente.gomma, punti: corrente.punti };
+    corrente = null;
+    stato.disegno.tratti.push(t);
+    var dpr = window.devicePixelRatio || 1;
+    var f = fissi.getContext('2d');
+    f.setTransform(dpr, 0, 0, dpr, 0, 0);
+    Tela.disegnaTratto(f, t, 0);
+    mostraTela();
+  }
+  tela.addEventListener('pointerup', fineTratto);
+  tela.addEventListener('pointercancel', fineTratto);
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { if (stato.disegno) preparaTela(); }).observe($('foglio-area'));
+  }
+
+  function disegnaStrumenti() {
+    var s = stato.strumento;
+    Array.prototype.forEach.call(document.querySelectorAll('.colore'), function (b) {
+      b.style.setProperty('--c', b.dataset.colore);
+      b.classList.toggle('scelto', !s.gomma && b.dataset.colore === s.colore);
+      b.setAttribute('aria-pressed', !s.gomma && b.dataset.colore === s.colore ? 'true' : 'false');
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.spessore'), function (b) {
+      var scelto = !s.gomma && Number(b.dataset.spessore) === s.spessore;
+      b.classList.toggle('scelto', scelto);
+      b.setAttribute('aria-pressed', scelto ? 'true' : 'false');
+      b.querySelector('i').style.background = s.colore;
+    });
+    $('btn-gomma').setAttribute('aria-pressed', s.gomma ? 'true' : 'false');
+  }
+
+  function salvaStrumento() {
+    localStorage.setItem('note.strumento', JSON.stringify({ colore: stato.strumento.colore, spessore: stato.strumento.spessore }));
+    disegnaStrumenti();
+  }
+
+  // Chiusura del foglio (Salva, Indietro): il disegno va nella nota, ritagliato all'altezza che serve.
+  // Foglio vuoto: un disegno nuovo non si mette, uno vecchio si toglie.
+  function finisciDisegno() {
+    var d = stato.disegno;
+    if (!d) return;
+    // Le misure si leggono prima di nascondere il foglio (nascosto misura zero).
+    var w = d.l || tela.clientWidth, h = $('foglio-area').clientHeight || tela.clientHeight;
+    corrente = null;
+    stato.disegno = null;
+    $('foglio').hidden = true;
+    if (d.scarta) return;
+    var lim = Logica.limitiVerticali(d.tratti, h, 16);
+    if (!lim) {
+      if (d.img) togliBlocco(d.img);
+      return;
+    }
+    var png = Tela.esporta(d.tratti, w, lim.y0, lim.y1, Math.min(2, window.devicePixelRatio || 1));
+    stato.editor.disegni[d.id] = { l: w, tratti: d.tratti };
+    if (d.img) d.img.src = png;
+    else inserisciDisegno(d.id, png, d.range);
+  }
+
+  function togliBlocco(img) {
+    var b = img.closest('.blocco-disegno') || img;
+    b.remove();
+  }
+
+  // Il disegno nuovo va sotto la riga dove c'era il cursore (in fondo se il cursore non c'era).
+  function inserisciDisegno(id, png, range) {
+    var t = $('editor-testo');
+    var blocco = document.createElement('div');
+    var img = document.createElement('img');
+    img.src = png;
+    img.dataset.disegno = id;
+    img.alt = 'Disegno';
+    blocco.appendChild(img);
+    blocco.className = 'blocco-disegno';
+    blocco.contentEditable = 'false';
+    var riga = range ? range.startContainer : null;
+    while (riga && riga.parentNode !== t) riga = riga.parentNode;
+    if (riga) t.insertBefore(blocco, riga.nextSibling);
+    else t.appendChild(blocco);
+    // Una riga vuota dopo il disegno, per continuare a scrivere.
+    if (!blocco.nextSibling || (blocco.nextSibling.classList && blocco.nextSibling.classList.contains('blocco-disegno'))) {
+      var vuota = document.createElement('div');
+      vuota.appendChild(document.createElement('br'));
+      t.insertBefore(vuota, blocco.nextSibling);
+    }
   }
 
   // ---- 8. Ricerca ------------------------------------------------------------
@@ -677,6 +913,43 @@
       apriMenu('Cartella', vociCartelle(stato.editor.cartella, impostaCartellaEditor));
     },
 
+    // -- disegno
+    disegna: function () { apriDisegno(null); },
+
+    colore: function (b) {
+      stato.strumento.colore = b.dataset.colore;
+      stato.strumento.gomma = false;
+      salvaStrumento();
+    },
+
+    spessore: function (b) {
+      stato.strumento.spessore = Number(b.dataset.spessore);
+      stato.strumento.gomma = false;
+      salvaStrumento();
+    },
+
+    gomma: function () {
+      stato.strumento.gomma = !stato.strumento.gomma;
+      disegnaStrumenti();
+    },
+
+    'annulla-tratto': function () {
+      if (!stato.disegno || !stato.disegno.tratti.length) return;
+      stato.disegno.tratti.pop();
+      ricostruisciFissi();
+    },
+
+    'elimina-disegno': function () {
+      var d = stato.disegno;
+      if (!d || !d.img) return;
+      chiedi({ testo: 'Eliminare il disegno?' }, function () {
+        d.scarta = true;
+        togliBlocco(d.img);
+        delete stato.editor.disegni[d.id];
+        return 2; // la domanda e il foglio
+      });
+    },
+
     grassetto: function () {
       var t = $('editor-testo');
       if (document.activeElement !== t) t.focus();
@@ -763,8 +1036,14 @@
   // I pulsanti della scheda e il grassetto non devono togliere la tastiera mentre si scrive.
   ['scheda', 'editor'].forEach(function (id) {
     $(id).addEventListener('mousedown', function (e) {
-      if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"], [data-azione="grassetto"]')) e.preventDefault();
+      if (e.target.closest('.casella, .togli, [data-azione="aggiungi-sotto"], [data-azione="grassetto"], [data-azione="disegna"]')) e.preventDefault();
     });
+  });
+
+  // Toccando un disegno nella nota lo si riapre per correggerlo.
+  $('editor-testo').addEventListener('click', function (e) {
+    var img = e.target.closest('img[data-disegno]');
+    if (img) { e.preventDefault(); apriDisegno(img); }
   });
 
   $('scheda-testo').addEventListener('input', function () {

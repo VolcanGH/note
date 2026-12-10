@@ -8,7 +8,7 @@ var PREFISSO = 'note-v';
 var NOME_CACHE = PREFISSO + self.VERSIONE;
 // "./" è la pagina: qualunque indirizzo dell'app (anche index.html) viene servito da lì.
 var FILE_APP = [
-  './', 'stile.css', 'versione.js', 'logica.js', 'db.js', 'app.js',
+  './', 'stile.css', 'versione.js', 'logica.js', 'db.js', 'disegno.js', 'app.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 

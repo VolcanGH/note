@@ -225,6 +225,28 @@ main { padding: 6px 0 110px; }
 }
 .btn-strumento[aria-pressed="true"] { background: var(--testo); color: #fff; }
 
+/* Disegno dentro la nota: un blocco che non si scrive, si tocca per riaprirlo */
+.blocco-disegno { margin: 6px 0; }
+.blocco-disegno img { display: block; max-width: 100%; height: auto; border: 1px solid var(--linea); border-radius: 10px; cursor: pointer; }
+
+/* ---- Foglio da disegno ------------------------------------------------ */
+.foglio {
+  position: fixed; inset: 0; z-index: 14;
+  background: var(--carta); display: flex; flex-direction: column;
+}
+.foglio-area { flex: 1; position: relative; overflow: hidden; border-top: 1px solid var(--linea); border-bottom: 1px solid var(--linea); }
+.foglio-area canvas { position: absolute; left: 0; top: 0; touch-action: none; }
+.foglio-strumenti { flex: none; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); }
+.foglio-riga { display: flex; align-items: center; gap: 2px; min-height: 48px; }
+.foglio-sep { width: 1px; height: 26px; background: var(--linea); margin: 0 6px; }
+.colore { width: 38px; height: 44px; display: flex; align-items: center; justify-content: center; }
+.colore::before { content: ""; width: 24px; height: 24px; border-radius: 50%; background: var(--c); }
+.colore.scelto::before { box-shadow: 0 0 0 2px var(--carta), 0 0 0 4px var(--testo); }
+.spessore { width: 36px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 10px; }
+.spessore i { display: block; border-radius: 50%; background: var(--testo); }
+.spessore.scelto { background: var(--tasto); }
+.gomma svg { width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
 /* ---- Ricerca ---------------------------------------------------------- */
 .ricerca {
   position: fixed; top: 0; left: 0; right: 0; z-index: 11;

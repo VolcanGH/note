@@ -15,6 +15,7 @@ Piano e decisioni: `Piano.md`.
 | `app/logica.js` | Le regole delle note, senza schermo: ordine, spunte, sottoattività |
 | `app/db.js` | L'archivio sul telefono |
 | `app/app.js` | Disegno a schermo e azioni |
+| `app/disegno.js` | Disegna i tratti sul foglio e prepara l'immagine del disegno |
 | `app/sw.js` | Fa aprire l'app senza rete (tiene i file in cache) |
 | `app/versione.js` | Numero di versione: **va alzato a ogni pubblicazione**, altrimenti i telefoni tengono i file vecchi |
 | `app/icons/icona.svg` | Il disegno dell'icona; i PNG a 192 e 512 px si ricavano da lì |
@@ -38,6 +39,13 @@ Piano e decisioni: `Piano.md`.
 - **+ giallo** → nota nuova nella cartella in cui sei. In alto: indietro, cartella della nota (toccandola si cambia), cestino a destra. In basso: **Salva** a sinistra, **B** (grassetto) a destra.
 - Tenendo premuta una box: Fissa in alto / Sposta in… / Elimina.
 - Incollando un testo entra senza formattazione; resta solo il grassetto.
+
+## Disegno
+
+- Nella nota, la **matita** in basso apre il foglio a pagina intera. Strumenti: 5 colori, 3 spessori, gomma; in basso **Salva** a sinistra e **annulla l'ultimo tratto** a destra. Anche la freccia indietro salva.
+- Il disegno entra nella nota **sotto la riga dove c'era il cursore**, alto solo quanto serve. Toccandolo si riapre per correggerlo; il **cestino in alto a destra** del foglio lo elimina.
+- Colore e spessore restano quelli dell'ultima volta; la gomma riparte spenta.
+- Nella nota il disegno è un'immagine; i tratti sono salvati a parte (`nota.disegni`) per poterlo riaprire.
 
 ## Ricerca
 

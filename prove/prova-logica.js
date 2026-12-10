@@ -167,4 +167,39 @@ prova('ricerca: senza accenti né maiuscole, in lunghe e rapide, con estratto', 
   assert.deepStrictEqual(L.cerca('   ', [lunga], [r]), []);
 });
 
+// ---- Disegni ----
+
+const IMG = id => '<div><img src="data:image/png;base64,AAAA" data-disegno="' + id + '"></div>';
+const tratto = (punti, spessore, gomma) => ({ colore: '#000', spessore: spessore || 4, gomma: !!gomma, punti });
+
+prova('disegni usati: gli id delle immagini nel testo, senza doppioni', () => {
+  assert.deepStrictEqual(L.disegniUsati('ciao' + IMG('a') + '<div>x</div>' + IMG('b') + IMG('a')), ['a', 'b']);
+  assert.deepStrictEqual(L.disegniUsati(''), []);
+});
+
+prova('nota con solo un disegno: si salva, la box dice «Disegno», tratti dei disegni tolti buttati', () => {
+  const n = L.nuovaLunga(null, 1);
+  const tratti = { a: { l: 400, tratti: [tratto([[1, 1]])] }, b: { l: 400, tratti: [] } };
+  const s = L.aggiornaLunga(n, '', IMG('a'), null, 2, tratti);
+  assert.ok(s, 'non salvata');
+  assert.deepStrictEqual(Object.keys(s.disegni), ['a']);
+  assert.strictEqual(s.testo, '');
+  assert.strictEqual(L.titoloBox(s), 'Disegno');
+  assert.strictEqual(L.aggiornaLunga(s, '', '<div><br></div>', null, 3, s.disegni), null, 'tolto il disegno è vuota');
+});
+
+prova('ritaglio: solo la fascia disegnata, la gomma non allarga, foglio vuoto = null', () => {
+  const t = [tratto([[10, 100], [50, 140]], 4), tratto([[0, 500]], 20, true)];
+  assert.deepStrictEqual(L.limitiVerticali(t, 600, 10), { y0: 88, y1: 152 });
+  assert.deepStrictEqual(L.limitiVerticali([tratto([[5, 2]], 8)], 600, 10), { y0: 0, y1: 16 });
+  assert.strictEqual(L.limitiVerticali([], 600, 10), null);
+  assert.strictEqual(L.limitiVerticali([tratto([[0, 1]], 20, true)], 600, 10), null);
+});
+
+prova('foglio più largo o più stretto: tratti e spessori si adattano', () => {
+  const s = L.scalaTratti([tratto([[100, 50]], 4)], 0.5);
+  assert.deepStrictEqual(s[0].punti, [[50, 25]]);
+  assert.strictEqual(s[0].spessore, 2);
+});
+
 console.log('\n' + ok + ' prove superate');

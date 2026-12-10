@@ -126,25 +126,70 @@
       .replace(/^\s+|\s+$/g, '');
   }
 
-  // Cosa si legge sulla box: il titolo, altrimenti la prima riga del testo.
+  // Cosa si legge sulla box: il titolo, altrimenti la prima riga del testo, altrimenti «Disegno».
   function titoloBox(n) {
     var t = pulisci(n.titolo);
     if (t) return t;
     var righe = String(n.testo || '').split('\n').map(pulisci).filter(Boolean);
     if (righe.length) return righe[0].length > 80 ? righe[0].slice(0, 80) + '…' : righe[0];
+    if (disegniUsati(n.html).length) return 'Disegno';
     return 'Senza titolo';
   }
 
-  // Salvataggio dall'editor. Restituisce null se titolo e testo sono vuoti.
+  // ---- Disegni -------------------------------------------------------------
+  // Un disegno sta nel testo della nota come immagine <img data-disegno="id">;
+  // i tratti (per poterlo riaprire e correggere) stanno in nota.disegni[id] = { l: larghezza del foglio, tratti }.
+  // Un tratto: { colore, spessore, gomma, punti: [[x, y], …] } in pixel del foglio.
+
+  function disegniUsati(html) {
+    var ids = [], re = /data-disegno="([^"]+)"/g, m;
+    while ((m = re.exec(String(html || '')))) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+    return ids;
+  }
+
+  // La fascia verticale del foglio dove c'è qualcosa (la gomma non conta), con un margine.
+  // null se il foglio è vuoto.
+  function limitiVerticali(tratti, altezza, margine) {
+    var su = Infinity, giu = -Infinity;
+    (tratti || []).forEach(function (t) {
+      if (t.gomma) return;
+      t.punti.forEach(function (p) {
+        su = Math.min(su, p[1] - t.spessore / 2);
+        giu = Math.max(giu, p[1] + t.spessore / 2);
+      });
+    });
+    if (su === Infinity) return null;
+    var y0 = Math.max(0, Math.floor(su - margine));
+    var y1 = Math.min(altezza, Math.ceil(giu + margine));
+    if (y1 <= y0) y1 = Math.min(altezza, y0 + 1);
+    return { y0: y0, y1: y1 };
+  }
+
+  // Riaprendo un disegno su un foglio di larghezza diversa, tratti e spessori si adattano.
+  function scalaTratti(tratti, fattore) {
+    return (tratti || []).map(function (t) {
+      return {
+        colore: t.colore, gomma: !!t.gomma, spessore: t.spessore * fattore,
+        punti: t.punti.map(function (p) { return [Math.round(p[0] * fattore * 10) / 10, Math.round(p[1] * fattore * 10) / 10]; })
+      };
+    });
+  }
+
+  // Salvataggio dall'editor. Restituisce null se titolo, testo e disegni sono vuoti.
   // La data di modifica cambia solo se cambiano titolo o testo (non spostando la nota di cartella).
-  function aggiornaLunga(n, titolo, html, cartella, ora) {
+  // I tratti dei disegni tolti dal testo si buttano.
+  function aggiornaLunga(n, titolo, html, cartella, ora, disegni) {
     var c = {};
     for (var k in n) c[k] = n[k];
     c.titolo = pulisci(titolo);
     c.html = String(html || '');
     c.testo = testoDaHtml(c.html);
     c.cartella = cartella || null;
-    if (c.titolo === '' && c.testo === '') return null;
+    var usati = disegniUsati(c.html);
+    var tutti = disegni || n.disegni || {};
+    c.disegni = {};
+    usati.forEach(function (id) { if (tutti[id]) c.disegni[id] = tutti[id]; });
+    if (c.titolo === '' && c.testo === '' && usati.length === 0) return null;
     if (c.titolo !== n.titolo || c.html !== n.html) c.modificata = ora || Date.now();
     return c;
   }
@@ -220,6 +265,9 @@
   }
 
   var Logica = {
+    disegniUsati: disegniUsati,
+    limitiVerticali: limitiVerticali,
+    scalaTratti: scalaTratti,
     nuovaLunga: nuovaLunga,
     testoDaHtml: testoDaHtml,
     titoloBox: titoloBox,
