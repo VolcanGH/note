@@ -23,7 +23,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 
 ## Tappe (ognuna si prova sul Motorola e aspetta il tuo «avanti»)
 
-1. **Base e note rapide.** *Fatta in locale il 10/12/2026, da provare sul Motorola.* Barra in alto con le due schede, note rapide come sullo Xiaomi (sottoattività, contatore, «Completate» richiudibile), installazione dall'icona, funziona senza rete.
+1. **Base e note rapide.** *Pubblicata il 10/12/2026 su https://volcangh.github.io/note/app/ (repo pubblico VolcanGH/note), da provare sul Motorola.* Barra in alto con le due schede, note rapide come sullo Xiaomi (sottoattività, contatore, «Completate» richiudibile), installazione dall'icona, funziona senza rete.
 2. **Note lunghe.** Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
 3. **Disegno** dentro la nota.
 4. **Foto** dentro la nota.
