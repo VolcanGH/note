@@ -261,14 +261,8 @@
       if (!nota) return;
       var idSotto = b.closest('li[data-sotto]').dataset.sotto;
       var s = nota.sotto.find(function (x) { return x.id === idSotto; });
-      var nuova = Logica.spuntaSotto(nota, idSotto, !s.fatta);
-      if (nuova.fatta !== nota.fatta) {
-        b.classList.toggle('piena', !s.fatta);
-        li.classList.add('in-uscita');
-        setTimeout(function () { salvaRapida(nuova); }, 260);
-      } else {
-        salvaRapida(nuova);
-      }
+      if (!s) return;
+      salvaRapida(Logica.spuntaSotto(nota, idSotto, !s.fatta));
     },
 
     espandi: function (b) {

@@ -26,7 +26,7 @@ Piano e decisioni: `Piano.md`.
 - **+ giallo** → scrivi; **Invio** salva. «Sottoattività» aggiunge una riga; Invio in una sottoattività ne apre un'altra sotto; cancellando una sottoattività vuota si toglie.
 - Le nuove note vanno **in alto**.
 - **Spunta** → la nota scende in «Completate» (richiudibile). Togliendo la spunta torna sopra. Le completate restano per sempre.
-- Con tutte le sottoattività fatte, la nota si completa da sola; riaprendone una, torna sopra.
+- Titolo e sottoattività si spuntano **ognuno per conto suo**: anche con tutte le sottoattività fatte la nota resta sopra finché non spunti il titolo; spuntare il titolo non tocca le sottoattività.
 - Tocco sul testo → modifica. Il cestino nella scheda elimina (chiede conferma; non c'è un cestino da cui recuperare).
 - Il tasto **Indietro** di Android chiude la scheda e salva.
 

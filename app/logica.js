@@ -52,24 +52,20 @@
     return c;
   }
 
-  // Spunta (o toglie la spunta) a tutta la nota.
-  // Spuntata: anche le sottoattività diventano fatte. Tolta la spunta: torna sopra, le sottoattività restano come sono.
+  // Spunta (o toglie la spunta) al titolo della nota.
+  // Il titolo si completa per conto suo: le sottoattività restano come sono, in tutti e due i sensi.
   function spuntaRapida(r, fatta, ora) {
     var c = copia(r);
     c.fatta = !!fatta;
     c.completata = fatta ? (ora || Date.now()) : null;
-    if (fatta) c.sotto.forEach(function (s) { s.fatta = true; });
     return c;
   }
 
-  // Spunta una sottoattività. Se sono fatte tutte, la nota si completa da sola;
-  // se se ne riapre una in una nota completata, la nota torna sopra.
-  function spuntaSotto(r, idSotto, fatta, ora) {
+  // Spunta una sottoattività. Il titolo non cambia: anche con tutte le sottoattività fatte
+  // la nota resta dov'è finché non si spunta il titolo (scelta di Mirko, 10/12/2026).
+  function spuntaSotto(r, idSotto, fatta) {
     var c = copia(r);
     c.sotto.forEach(function (s) { if (s.id === idSotto) s.fatta = !!fatta; });
-    var tutte = c.sotto.length > 0 && c.sotto.every(function (s) { return s.fatta; });
-    if (tutte && !c.fatta) { c.fatta = true; c.completata = ora || Date.now(); }
-    if (!tutte && c.fatta) { c.fatta = false; c.completata = null; }
     return c;
   }
 
@@ -92,8 +88,6 @@
       c.testo = c.sotto[0].testo;
       c.sotto = c.sotto.slice(1);
     }
-    // Una sottoattività nuova (non fatta) in una nota completata la riporta sopra.
-    if (c.fatta && c.sotto.some(function (s) { return !s.fatta; })) { c.fatta = false; c.completata = null; }
     return c;
   }
 

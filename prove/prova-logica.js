@@ -26,39 +26,42 @@ prova('ordine: aperte dalla più nuova, completate dall\'ultima completata', () 
   assert.deepStrictEqual(o.completate.map(x => x.testo), ['a', 'c']);
 });
 
-prova('spunta la nota: anche le sottoattività diventano fatte; non modifica l\'originale', () => {
+prova('spunta il titolo: le sottoattività restano come sono; non modifica l\'originale', () => {
   const r = L.nuovaRapida('x', [{ testo: '1' }, { testo: '2' }]);
   const f = L.spuntaRapida(r, true, 9);
   assert.strictEqual(f.fatta, true);
   assert.strictEqual(f.completata, 9);
-  assert.ok(f.sotto.every(s => s.fatta));
-  assert.ok(r.sotto.every(s => !s.fatta), 'l\'originale è cambiato');
+  assert.ok(f.sotto.every(s => !s.fatta));
+  assert.strictEqual(r.fatta, false, 'l\'originale è cambiato');
 });
 
 prova('togli la spunta: torna sopra, sottoattività come sono', () => {
-  const r = L.spuntaRapida(L.nuovaRapida('x', [{ testo: '1' }]), true, 9);
+  let r = L.nuovaRapida('x', [{ testo: '1' }]);
+  r = L.spuntaRapida(L.spuntaSotto(r, r.sotto[0].id, true), true, 9);
   const t = L.spuntaRapida(r, false);
   assert.strictEqual(t.fatta, false);
   assert.strictEqual(t.completata, null);
   assert.strictEqual(t.sotto[0].fatta, true);
 });
 
-prova('ultima sottoattività fatta: la nota si completa da sola', () => {
+prova('tutte le sottoattività fatte: il titolo NON si completa da solo', () => {
   let r = L.nuovaRapida('x', [{ testo: '1' }, { testo: '2' }]);
-  r = L.spuntaSotto(r, r.sotto[0].id, true, 5);
+  r = L.spuntaSotto(r, r.sotto[0].id, true);
   assert.strictEqual(r.fatta, false);
   assert.strictEqual(L.conteggio(r), '1 / 2');
-  r = L.spuntaSotto(r, r.sotto[1].id, true, 6);
-  assert.strictEqual(r.fatta, true);
-  assert.strictEqual(r.completata, 6);
+  r = L.spuntaSotto(r, r.sotto[1].id, true);
+  assert.strictEqual(r.fatta, false);
+  assert.strictEqual(r.completata, null);
   assert.strictEqual(L.conteggio(r), '2 / 2');
 });
 
-prova('riaperta una sottoattività di una nota completata: la nota torna sopra', () => {
-  let r = L.spuntaRapida(L.nuovaRapida('x', [{ testo: '1' }, { testo: '2' }]), true, 5);
+prova('riaperta una sottoattività di una nota completata: la nota resta completata', () => {
+  let r = L.nuovaRapida('x', [{ testo: '1' }, { testo: '2' }]);
+  r = L.spuntaRapida(L.spuntaSotto(r, r.sotto[0].id, true), true, 5);
   r = L.spuntaSotto(r, r.sotto[0].id, false);
-  assert.strictEqual(r.fatta, false);
-  assert.strictEqual(r.completata, null);
+  assert.strictEqual(r.fatta, true);
+  assert.strictEqual(r.completata, 5);
+  assert.strictEqual(L.conteggio(r), '0 / 2');
 });
 
 prova('conteggio vuoto senza sottoattività', () => {
@@ -75,10 +78,10 @@ prova('modifica: testo vuoto ma sottoattività scritte → la prima diventa il t
   assert.deepStrictEqual(r.sotto.map(s => s.testo), ['secondo']);
 });
 
-prova('modifica: sottoattività nuova in una nota completata la riporta sopra', () => {
+prova('modifica: sottoattività nuova in una nota completata, la nota resta completata', () => {
   const r = L.spuntaRapida(L.nuovaRapida('x', [{ testo: '1' }]), true, 5);
   const m = L.aggiornaRapida(r, 'x', r.sotto.concat([{ testo: 'nuova', fatta: false }]));
-  assert.strictEqual(m.fatta, false);
+  assert.strictEqual(m.fatta, true);
   assert.strictEqual(m.sotto.length, 2);
 });
 
