@@ -383,7 +383,9 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 
     if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-      navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('Service worker non registrato', e); });
+      // updateViaCache none: il controllo degli aggiornamenti non usa la copia che GitHub tiene per 10 minuti,
+      // così una versione nuova arriva alla prima apertura dell'app.
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function (e) { console.warn('Service worker non registrato', e); });
     }
   }
 
