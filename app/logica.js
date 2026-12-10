@@ -62,7 +62,7 @@
   }
 
   // Spunta una sottoattività. Il titolo non cambia: anche con tutte le sottoattività fatte
-  // la nota resta dov'è finché non si spunta il titolo (scelta di Mirko, 10/12/2026).
+  // la nota resta dov'è finché non si spunta il titolo (scelta del 10/12/2026).
   function spuntaSotto(r, idSotto, fatta) {
     var c = copia(r);
     c.sotto.forEach(function (s) { if (s.id === idSotto) s.fatta = !!fatta; });
