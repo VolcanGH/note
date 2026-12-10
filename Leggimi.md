@@ -1,0 +1,36 @@
+# Note
+
+App per le note sul telefono (Motorola), rifatta sul modello di MIUI Note dello Xiaomi.
+È una PWA: una pagina web che si installa da Chrome e si apre dall'icona, anche senza rete.
+Le note restano **solo sul telefono** (archivio IndexedDB di Chrome). La copia di sicurezza settimanale su Google Drive arriva con la tappa 5.
+
+Piano e decisioni: `Piano.md`.
+
+## Com'è fatta
+
+| File | A cosa serve |
+|---|---|
+| `app/index.html` | La pagina: barra con le due schede, elenchi, scheda di scrittura, domanda sì/no |
+| `app/stile.css` | Lo stile (ripreso da MIUI: grigio chiaro, schede bianche, giallo) |
+| `app/logica.js` | Le regole delle note, senza schermo: ordine, spunte, sottoattività |
+| `app/db.js` | L'archivio sul telefono |
+| `app/app.js` | Disegno a schermo e azioni |
+| `app/sw.js` | Fa aprire l'app senza rete (tiene i file in cache) |
+| `app/versione.js` | Numero di versione: **va alzato a ogni pubblicazione**, altrimenti i telefoni tengono i file vecchi |
+| `app/icons/icona.svg` | Il disegno dell'icona; i PNG a 192 e 512 px si ricavano da lì |
+| `prove/prova-logica.js` | Prove della logica: `node prove/prova-logica.js` |
+| `prove/server-statico.js` | Server per le prove sul PC: `http://localhost:8767/app/` |
+
+## Note rapide: come funzionano
+
+- **+ giallo** → scrivi; **Invio** salva. «Sottoattività» aggiunge una riga; Invio in una sottoattività ne apre un'altra sotto; cancellando una sottoattività vuota si toglie.
+- Le nuove note vanno **in alto**.
+- **Spunta** → la nota scende in «Completate» (richiudibile). Togliendo la spunta torna sopra. Le completate restano per sempre.
+- Con tutte le sottoattività fatte, la nota si completa da sola; riaprendone una, torna sopra.
+- Tocco sul testo → modifica. Il cestino nella scheda elimina (chiede conferma; non c'è un cestino da cui recuperare).
+- Il tasto **Indietro** di Android chiude la scheda e salva.
+
+## Icona
+
+I PNG si rifanno con Edge senza finestra (dal PC), partendo da `app/icons/icona.svg`:
+una pagina con l'immagine a 192 o 512 px e `msedge --headless=new --screenshot=... --window-size=N,N`.

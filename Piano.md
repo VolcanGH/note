@@ -1,0 +1,43 @@
+# App Note per il Motorola: piano
+
+Ricreare MIUI Note (Xiaomi) per uso personale sul **Motorola Edge 60 Neo** (senza penna).
+Fotomontaggi: `prove/fotomontaggi-1.html`.
+
+## Decisioni (10/12/2026)
+
+| Tema | Decisione |
+|---|---|
+| Promemoria, widget | Non servono → **PWA** (app web installata da Chrome, come il Diario Cantieri) |
+| Note vecchie dello Xiaomi | Non si portano |
+| Dati | Solo sul telefono + **copia settimanale su Google Drive** (serve anche per esportare) |
+| Box delle note lunghe | **4 colonne**, solo il titolo (fotomontaggio A) |
+| Cartelle | **Cassetto laterale** (fotomontaggio D): si apre dalle tre righe in alto a sinistra; ricerca accanto all'ingranaggio. Niente sottocartelle |
+| Dentro la nota lunga | Scrivere, **grassetto**, disegnare (dentro la nota, come ora), **foto** |
+| Disegno | Penna, 4-5 colori, 2-3 spessori, gomma, annulla |
+| Ordine | Nuove note in alto; si possono **fissare in alto** |
+| Note rapide | Uguali allo Xiaomi; completate tenute per sempre; togliendo la spunta tornano sopra |
+| Ricerca | Sì |
+| Cestino, tema scuro, condivisione | No |
+| Icona | Testa di quaglia bianca di profilo su giallo (`prove/fotomontaggi-2.html`, scelta fra 3 varianti in corso; provvisoria la 1, col ciuffo) |
+| Grafica | Uguale allo Xiaomi (giallo e bianco) |
+
+## Tappe (ognuna si prova sul Motorola e aspetta il tuo «avanti»)
+
+1. **Base e note rapide.** *Fatta in locale il 10/12/2026, da provare sul Motorola.* Barra in alto con le due schede, note rapide come sullo Xiaomi (sottoattività, contatore, «Completate» richiudibile), installazione dall'icona, funziona senza rete.
+2. **Note lunghe.** Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
+3. **Disegno** dentro la nota.
+4. **Foto** dentro la nota.
+5. **Copia settimanale su Google Drive** e ripristino da una copia.
+
+## Scelte mie da confermare
+
+- **Pubblicazione:** GitHub Pages, come il Diario. Il piano gratuito vuole il repository pubblico: ci va solo il codice, mai note, screenshot o fotomontaggi (esclusi con `.gitignore`). Ti chiedo l'ok prima del primo caricamento.
+- **Copia settimanale:** parte da sola la prima volta che apri l'app dopo 7 giorni (una PWA chiusa non può svegliarsi da sola). Va su Drive tramite un piccolo script Google, come il Diario. L'account Google lo decidiamo alla tappa 5.
+- **Foto:** le rimpicciolisco (lato lungo 1600 px), così non appesantiscono né il telefono né la copia.
+- **Ricerca:** lente in alto a sinistra; cerca sia nelle note lunghe sia nelle rapide.
+- **Eliminare:** senza cestino, quindi chiede sempre conferma.
+- **Titolo della box:** se la nota non ha titolo, mostra le prime parole del testo.
+- **Fissare in alto:** tieni premuto sulla box → «Fissa in alto». Le fissate hanno un pallino giallo.
+- **Note rapide:** niente riordino trascinando; le nuove vanno in alto. Si aggiunge dopo, se ti serve.
+- **Note rapide, tappa 1:** Invio nel testo salva e chiude; se cancelli tutto il testo la nota resta com'era (per eliminarla c'è il cestino nella scheda); togliendo la spunta la nota torna al suo posto fra le aperte (ordinate per data di creazione), non per forza in cima.
+- **Gesti non ancora fatti:** scorrere di lato per passare da una scheda all'altra, tenere premuto per selezionare più note. Si aggiungono se ti mancano.

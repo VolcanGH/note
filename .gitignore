@@ -1,0 +1,9 @@
+# Fotomontaggi e screenshot contengono titoli di note vere: restano sul PC
+prove/fotomontaggi-*.html
+*.jpg
+*.jpeg
+
+node_modules/
+*.log
+Thumbs.db
+desktop.ini
