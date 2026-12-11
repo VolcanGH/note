@@ -31,8 +31,12 @@
         <path class="tab-segno" d="m9.5 15.5 4 4 7-8"/>
       </svg>
     </button>
-    <button class="btn-barra dx" type="button" aria-label="Cerca" data-azione="apri-ricerca">
+    <button class="btn-barra dx2" type="button" aria-label="Cerca" data-azione="apri-ricerca">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+    </button>
+    <button class="btn-barra dx" type="button" aria-label="Impostazioni" data-azione="apri-impostazioni">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 19.9 7.4v9.2L12 21.2l-7.9-4.6V7.4Z"/><circle cx="12" cy="12" r="3.2"/></svg>
+      <span id="pallino-copia" class="pallino" hidden></span>
     </button>
   </header>
 
@@ -173,6 +177,30 @@
       </button>
     </div>
     <div class="visore-area"><img id="visore-img" alt="Foto"></div>
+  </section>
+
+  <!-- Impostazioni: copia di sicurezza su Google Drive -->
+  <section id="impostazioni" class="editor" role="dialog" aria-label="Impostazioni" hidden>
+    <div class="editor-barra">
+      <button class="btn-icona" type="button" aria-label="Indietro" data-azione="chiudi-livello">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+    </div>
+    <div class="editor-corpo">
+      <h1 class="imp-titolo">Impostazioni</h1>
+      <h2 class="imp-sezione">Copia su Google Drive</h2>
+      <label class="imp-etichetta" for="imp-indirizzo">Indirizzo dello script</label>
+      <input id="imp-indirizzo" class="imp-campo" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <p id="imp-avviso" class="imp-stato ambra" hidden>L'indirizzo deve essere quello dell'app web, che finisce con /exec.</p>
+      <p id="imp-stato" class="imp-stato"></p>
+      <div class="imp-pulsanti">
+        <button id="btn-copia" class="btn-salva" type="button" data-azione="copia-adesso">Fai una copia adesso</button>
+        <span class="spazio"></span>
+        <button class="btn-bianco" type="button" data-azione="ripristina">Ripristina</button>
+      </div>
+      <input id="input-copia" type="file" accept=".json,application/json" hidden>
+      <p id="imp-versione" class="imp-versione"></p>
+    </div>
   </section>
 
   <!-- Ricerca: in alto, trova e apre -->

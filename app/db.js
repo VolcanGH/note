@@ -53,7 +53,27 @@
     uno: function (deposito, id) { return operazione(deposito, 'readonly', function (s) { return s.get(id); }); },
     tutte: function (deposito) { return operazione(deposito, 'readonly', function (s) { return s.getAll(); }); },
     salva: function (deposito, oggetto) { return operazione(deposito, 'readwrite', function (s) { return s.put(oggetto); }); },
-    elimina: function (deposito, id) { return operazione(deposito, 'readwrite', function (s) { return s.delete(id); }); }
+    elimina: function (deposito, id) { return operazione(deposito, 'readwrite', function (s) { return s.delete(id); }); },
+
+    // Ripristino da una copia: svuota note, cartelle e foto e ci mette quelle della copia,
+    // tutto in un'unica operazione: se qualcosa va storto non cambia niente.
+    // contenuto = { rapide, lunghe, cartelle, foto } con le foto già pronte ({ id, immagine: Blob }).
+    ripristina: function (contenuto) {
+      var nomi = ['rapide', 'lunghe', 'cartelle', 'foto'];
+      return apri().then(function (db) {
+        return new Promise(function (ok, ko) {
+          var tx = db.transaction(nomi, 'readwrite');
+          nomi.forEach(function (nome) {
+            var s = tx.objectStore(nome);
+            s.clear();
+            (contenuto[nome] || []).forEach(function (x) { s.put(x); });
+          });
+          tx.oncomplete = function () { ok(); };
+          tx.onerror = function () { ko(tx.error); };
+          tx.onabort = function () { ko(tx.error || new Error('Ripristino annullato')); };
+        });
+      });
+    }
   };
 
   radice.Archivio = Archivio;

@@ -225,4 +225,47 @@ prova('foto da scrivere e da buttare al salvataggio', () => {
   assert.deepStrictEqual(L.fotoDaSistemare('', ''), { nuove: [], tolte: [] });
 });
 
+// ---- Copia di sicurezza ----
+
+const GIORNO = 24 * 60 * 60 * 1000;
+
+prova('copia: si prepara e si rilegge uguale; file di altre app rifiutati', () => {
+  const r = L.nuovaRapida('x', []), n = L.nuovaLunga(null, 1), c = L.nuovaCartella('Casa');
+  const copia = L.preparaCopia({ rapide: [r], lunghe: [n], cartelle: [c], foto: [{ id: 'f1', tipo: 'image/jpeg', dati: 'AAAA' }] }, 500);
+  const letta = L.leggiCopia(JSON.stringify(copia));
+  assert.ok(letta.ok);
+  assert.strictEqual(letta.dati.creata, 500);
+  assert.deepStrictEqual(letta.dati.rapide, [r]);
+  assert.strictEqual(letta.dati.foto.length, 1);
+  assert.ok(!L.leggiCopia('non json').ok);
+  assert.ok(!L.leggiCopia(JSON.stringify({ app: 'roadmap', rapide: [], lunghe: [] })).ok);
+  assert.ok(!L.leggiCopia(JSON.stringify(Object.assign({}, copia, { versione: 99 }))).ok, 'copia di una versione futura');
+});
+
+prova('copia: elementi rovinati scartati', () => {
+  const letta = L.leggiCopia(JSON.stringify({ app: 'note', versione: 1, rapide: [{ id: 'a' }, null, { testo: 'senza id' }], lunghe: [], foto: [{ id: 'f' }] }));
+  assert.strictEqual(letta.dati.rapide.length, 1);
+  assert.strictEqual(letta.dati.foto.length, 0);
+  assert.deepStrictEqual(letta.dati.cartelle, []);
+});
+
+prova('copia automatica: ogni 7 giorni, solo con l\'indirizzo; ambra dopo 10 o se manca', () => {
+  const ora = 100 * GIORNO;
+  assert.ok(!L.serveCopia({}, ora));
+  assert.ok(L.serveCopia({ indirizzo: 'x' }, ora), 'mai fatta');
+  assert.ok(!L.serveCopia({ indirizzo: 'x', ultima: ora - 6 * GIORNO }, ora));
+  assert.ok(L.serveCopia({ indirizzo: 'x', ultima: ora - 7 * GIORNO }, ora));
+  assert.ok(L.copiaInRitardo({}, ora));
+  assert.ok(!L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 9 * GIORNO }, ora));
+  assert.ok(L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 10 * GIORNO }, ora));
+});
+
+prova('indirizzo dello script: solo app web di Google', () => {
+  assert.ok(L.indirizzoValido('https://script.google.com/macros/s/AKfycbx_Ab-12/exec'));
+  assert.ok(L.indirizzoValido('  https://script.google.com/macros/s/AKfy/exec '));
+  assert.ok(!L.indirizzoValido('https://script.google.com/macros/s/AKfy/dev'));
+  assert.ok(!L.indirizzoValido('http://script.google.com/macros/s/AKfy/exec'));
+  assert.ok(!L.indirizzoValido('https://esempio.com/exec'));
+});
+
 console.log('\n' + ok + ' prove superate');

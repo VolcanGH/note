@@ -2,7 +2,7 @@
 
 App per le note sul telefono (Motorola), rifatta sul modello di MIUI Note dello Xiaomi.
 È una PWA: una pagina web che si installa da Chrome e si apre dall'icona, anche senza rete.
-Le note restano **solo sul telefono** (archivio IndexedDB di Chrome). La copia di sicurezza settimanale su Google Drive arriva con la tappa 5.
+Le note stanno sul telefono (archivio IndexedDB di Chrome); una **copia settimanale** va sul Google Drive personale tramite uno script Google (vedi `Copia-su-Drive.md`).
 
 Piano e decisioni: `Piano.md`.
 
@@ -19,7 +19,10 @@ Piano e decisioni: `Piano.md`.
 | `app/sw.js` | Fa aprire l'app senza rete (tiene i file in cache) |
 | `app/versione.js` | Numero di versione: **va alzato a ogni pubblicazione**, altrimenti i telefoni tengono i file vecchi |
 | `app/icons/icona.svg` | Il disegno dell'icona; i PNG a 192 e 512 px si ricavano da lì |
+| `drive/Codice.gs` | Lo script Google che riceve le copie e le salva nel Drive (da incollare su script.google.com) |
+| `Copia-su-Drive.md` | Come pubblicare lo script e collegarlo al telefono, e come ripristinare |
 | `prove/prova-logica.js` | Prove della logica: `node prove/prova-logica.js` |
+| `prove/prova-script.js` | Prove dello script Google con un Drive finto: `node prove/prova-script.js` |
 | `prove/server-statico.js` | Server per le prove sul PC: `http://localhost:8767/app/` |
 
 ## Note rapide: come funzionano
@@ -58,6 +61,15 @@ Piano e decisioni: `Piano.md`.
 ## Ricerca
 
 La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare a maiuscole e accenti. Tocchi un risultato e si apre la nota.
+
+## Copia su Drive e ripristino
+
+- **Ingranaggio** in alto a destra → Impostazioni: indirizzo dello script, «Fai una copia adesso», «Ripristina». In fondo il numero di versione dell'app (serve a capire se il telefono è aggiornato).
+- La copia parte **da sola** all'apertura dell'app (o al ritorno sull'app) se l'ultima riuscita ha almeno 7 giorni; al massimo un tentativo all'ora.
+- **Pallino arancio scuro** sull'ingranaggio: copia non impostata, o ultima copia riuscita più vecchia di 10 giorni.
+- La copia è un file JSON con note rapide, note lunghe (disegni compresi), cartelle e foto (in base64). Limite di Google: circa 50 MB per copia; l'app si ferma a 45 MB e lo dice.
+- **Ripristina**: si sceglie il file (anche da Drive); sostituisce tutte le note del telefono in un colpo solo, e se qualcosa va storto non cambia niente. Un file di un'altra app viene rifiutato.
+- L'indirizzo dello script **non va mai nel codice** (il repository è pubblico): sta solo nelle impostazioni del telefono.
 
 ## Icona
 

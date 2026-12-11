@@ -27,7 +27,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 2. **Note lunghe.** *Pubblicata il 10/12/2026 (v4), insieme ai ritocchi delle rapide: Salva a sinistra, Sottoattività a destra, cestino in alto a destra, testo spuntato barrato; le stesse regole valgono per la nota lunga.* Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
 3. **Disegno** dentro la nota. *Pubblicata il 10/12/2026 (v5).*
 4. **Foto** dentro la nota. *Pubblicata il 10/12/2026 (v6).*
-5. **Copia settimanale su Google Drive** e ripristino da una copia.
+5. **Copia settimanale su Google Drive** e ripristino da una copia. *Pubblicata l'11/12/2026 (v7); manca la parte su Google, che fa Mirko seguendo `Copia-su-Drive.md`.*
 
 ## Scelte mie da confermare
 
@@ -44,3 +44,4 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 - **Note lunghe, tappa 2:** ordine per data di modifica (come lo Xiaomi): una nota appena modificata torna in alto; spostarla di cartella o fissarla non la fa salire. Tocco lungo per il menu di note e cartelle. Una nota vecchia si apre senza tastiera (si apre toccando il testo). Il campo del titolo mostra «Titolo» in grigio quando è vuoto.
 - **Disegno, tappa 3:** un foglio grande quanto lo schermo (non si allunga scorrendo); il disegno va sotto la riga del cursore; nella box della griglia una nota con solo un disegno si chiama «Disegno»; svuotando il foglio e salvando, il disegno sparisce dalla nota.
 - **Foto, tappa 4:** 1600 px sul lato lungo, qualità JPEG 0,82; toccando la foto si vede grande (niente zoom con due dita per ora); le foto si possono scegliere anche più di una alla volta.
+- **Copia, tappa 5:** account Google **personale**; script pubblicato come app web «Esegui come: Me, Chi ha accesso: Chiunque» senza codice segreto in più (la protezione è l'indirizzo, che sta solo sul telefono, e lo script sa solo aggiungere copie); ultime 8 copie tenute su Drive; pallino arancio scuro sull'ingranaggio dopo 10 giorni senza copia; il ripristino sostituisce tutto (niente unione fra note del telefono e della copia).

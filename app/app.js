@@ -778,6 +778,166 @@
     apriLivello(function () { $('visore').hidden = true; $('visore-img').removeAttribute('src'); fotoAperta = null; });
   }
 
+  // ---- 7d. Copia di sicurezza su Google Drive --------------------------------
+  // L'app manda tutte le note (foto comprese) allo script Google di Mirko, che le salva nel suo Drive.
+  // L'indirizzo dello script sta solo sul telefono (impostazioni), mai nel codice pubblico.
+
+  var copia = { indirizzo: '', ultima: 0, errore: '', erroreQuando: 0 };
+  var copiaInCorso = false;
+  var ultimoTentativoAutomatico = 0;
+  var ATTESA_INVIO = 120000; // 2 minuti: con tante foto la copia è grossa
+  var MASSIMO_COPIA = 45 * 1024 * 1024; // Google accetta al massimo circa 50 MB per volta
+
+  function salvaImpCopia() {
+    return Archivio.salva('impostazioni', Object.assign({ id: 'copia' }, copia)).catch(erroreArchivio);
+  }
+
+  function quante(n, una, tante) { return n + ' ' + (n === 1 ? una : tante); }
+
+  function dataLeggibile(ts) {
+    var d = new Date(ts);
+    return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }) +
+      ' alle ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function aggiornaIngranaggio() {
+    $('pallino-copia').hidden = !Logica.copiaInRitardo(copia);
+  }
+
+  function disegnaImpostazioni(messaggio) {
+    var st = $('imp-stato');
+    var testo, ambra = false;
+    if (messaggio) { testo = messaggio.testo; ambra = !!messaggio.ambra; }
+    else if (copiaInCorso) testo = 'Copia in corso…';
+    else if (!copia.indirizzo) { testo = 'Copia non impostata: le note sono solo su questo telefono.'; ambra = true; }
+    else {
+      testo = copia.ultima ? 'Ultima copia: ' + dataLeggibile(copia.ultima) + '.' : 'Nessuna copia ancora.';
+      ambra = Logica.copiaInRitardo(copia);
+      if (copia.errore && copia.erroreQuando > copia.ultima) {
+        testo += ' Ultimo tentativo non riuscito (' + dataLeggibile(copia.erroreQuando) + '): ' + copia.errore;
+        ambra = true;
+      }
+    }
+    st.textContent = testo;
+    st.classList.toggle('ambra', ambra);
+    $('btn-copia').disabled = copiaInCorso;
+    aggiornaIngranaggio();
+  }
+
+  function base64(blob) {
+    return new Promise(function (ok, ko) {
+      var r = new FileReader();
+      r.onload = function () { ok(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { ko(r.error); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  // Legge tutto dall'archivio (non dalla memoria: così la copia è quella vera).
+  function preparaFileCopia() {
+    return Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle'), Archivio.tutte('foto')]).then(function (r) {
+      return Promise.all(r[3].map(function (f) {
+        return base64(f.immagine).then(function (dati) { return { id: f.id, tipo: f.immagine.type || 'image/jpeg', dati: dati }; });
+      })).then(function (foto) {
+        return JSON.stringify(Logica.preparaCopia({ rapide: r[0], lunghe: r[1], cartelle: r[2], foto: foto }));
+      });
+    });
+  }
+
+  function inviaCopia() {
+    if (copiaInCorso) return Promise.resolve(false);
+    if (!copia.indirizzo) { disegnaImpostazioni(); return Promise.resolve(false); }
+    copiaInCorso = true;
+    disegnaImpostazioni();
+    var controllo = new AbortController();
+    var timer = setTimeout(function () { controllo.abort(); }, ATTESA_INVIO);
+    return preparaFileCopia().then(function (corpo) {
+      if (corpo.length > MASSIMO_COPIA) throw new Error('la copia supera i 45 MB che Google accetta.');
+      // "text/plain" apposta: così il browser non fa la richiesta preliminare che Google non gestisce.
+      return fetch(copia.indirizzo, {
+        method: 'POST', redirect: 'follow', signal: controllo.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: corpo
+      });
+    }).then(function (risp) {
+      if (!risp.ok) throw new Error('Google ha risposto con l\'errore ' + risp.status + '.');
+      return risp.json().catch(function () { throw new Error('lo script non ha risposto come previsto: controlla l\'indirizzo.'); });
+    }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.errore) || 'lo script ha rifiutato la copia.');
+      copia.ultima = Date.now();
+      copia.errore = '';
+      return true;
+    }).catch(function (e) {
+      copia.errore = e && e.name === 'AbortError' ? 'Google non ha risposto in tempo.' :
+        (e && e.message === 'Failed to fetch' ? 'niente rete, o indirizzo sbagliato.' : String(e && e.message || e));
+      copia.erroreQuando = Date.now();
+      return false;
+    }).then(function (riuscita) {
+      clearTimeout(timer);
+      copiaInCorso = false;
+      salvaImpCopia();
+      disegnaImpostazioni(riuscita ? { testo: 'Copia salvata su Drive (' + dataLeggibile(copia.ultima) + ').' } : null);
+      return riuscita;
+    });
+  }
+
+  // Copia automatica: all'apertura dell'app, se l'ultima ha almeno 7 giorni (al massimo un tentativo all'ora).
+  function forseCopiaAutomatica() {
+    if (!Logica.serveCopia(copia) || copiaInCorso) return;
+    if (Date.now() - ultimoTentativoAutomatico < 60 * 60 * 1000) return;
+    ultimoTentativoAutomatico = Date.now();
+    inviaCopia();
+  }
+
+  function leggiIndirizzo() {
+    var v = $('imp-indirizzo').value.trim();
+    var valido = v === '' || Logica.indirizzoValido(v);
+    $('imp-avviso').hidden = valido;
+    return valido ? v : null;
+  }
+
+  function apriImpostazioni() {
+    $('imp-indirizzo').value = copia.indirizzo || '';
+    $('imp-avviso').hidden = true;
+    $('imp-versione').textContent = 'Versione ' + self.VERSIONE;
+    disegnaImpostazioni();
+    $('impostazioni').hidden = false;
+    apriLivello(function () {
+      // Uscendo si tiene l'indirizzo scritto, se è giusto (vuoto = copia spenta).
+      var v = leggiIndirizzo();
+      if (v !== null && v !== copia.indirizzo) { copia.indirizzo = v; salvaImpCopia(); }
+      $('impostazioni').hidden = true;
+      aggiornaIngranaggio();
+    });
+  }
+
+  // Ripristino: il file scelto dal telefono (anche da Drive) sostituisce tutte le note di adesso.
+  function ripristinaDa(file) {
+    file.text().then(function (testo) {
+      var letta = Logica.leggiCopia(testo);
+      if (!letta.ok) { disegnaImpostazioni({ testo: letta.errore, ambra: true }); return; }
+      var d = letta.dati;
+      chiedi({ testo: 'Ripristinare la copia' + (d.creata ? ' di ' + dataLeggibile(d.creata) : '') + '? Le note di adesso vengono sostituite.', si: 'Ripristina' }, function () {
+        disegnaImpostazioni({ testo: 'Ripristino in corso…' });
+        Promise.all(d.foto.map(function (f) {
+          return fetch('data:' + (f.tipo || 'image/jpeg') + ';base64,' + f.dati).then(function (r) { return r.blob(); })
+            .then(function (b) { return { id: f.id, immagine: b }; });
+        })).then(function (foto) {
+          return Archivio.ripristina({ rapide: d.rapide, lunghe: d.lunghe, cartelle: d.cartelle, foto: foto });
+        }).then(function () {
+          stato.rapide = d.rapide;
+          stato.lunghe = d.lunghe;
+          stato.cartelle = d.cartelle;
+          disegna();
+          disegnaImpostazioni({ testo: 'Copia ripristinata: ' + quante(d.lunghe.length, 'nota', 'note') + ' e ' + quante(d.rapide.length, 'nota rapida', 'note rapide') + '.' });
+        }).catch(function (e) {
+          console.error(e);
+          disegnaImpostazioni({ testo: 'Ripristino non riuscito, le note di prima sono rimaste com\'erano.', ambra: true });
+        });
+        return 1;
+      });
+    });
+  }
+
   // ---- 8. Ricerca ------------------------------------------------------------
 
   function apriRicerca() {
@@ -1017,6 +1177,23 @@
       apriMenu('Cartella', vociCartelle(stato.editor.cartella, impostaCartellaEditor));
     },
 
+    // -- impostazioni e copia
+    'apri-impostazioni': function () { apriImpostazioni(); },
+
+    'copia-adesso': function () {
+      var v = leggiIndirizzo();
+      if (v === null) return;
+      if (!v) { disegnaImpostazioni(); return; }
+      if (v !== copia.indirizzo) { copia.indirizzo = v; salvaImpCopia(); }
+      $('imp-indirizzo').blur();
+      inviaCopia();
+    },
+
+    ripristina: function () {
+      $('input-copia').value = '';
+      $('input-copia').click();
+    },
+
     // -- foto
     foto: function () {
       rangeFoto = rangeNelTesto();
@@ -1172,6 +1349,17 @@
     aggiungiFoto(Array.prototype.slice.call(this.files || []));
   });
 
+  $('input-copia').addEventListener('change', function () {
+    if (this.files && this.files[0]) ripristinaDa(this.files[0]);
+  });
+  $('imp-indirizzo').addEventListener('input', function () { if (!$('imp-avviso').hidden) leggiIndirizzo(); });
+  $('imp-indirizzo').addEventListener('change', leggiIndirizzo);
+
+  // Tornando all'app (dopo ore o giorni in sottofondo) si controlla se è ora della copia.
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') setTimeout(forseCopiaAutomatica, 3000);
+  });
+
   $('scheda-testo').addEventListener('input', function () {
     // Alcune tastiere Android non mandano il tasto Invio come evento: arriva come "a capo" nel testo.
     if (this.value.indexOf('\n') >= 0) {
@@ -1239,6 +1427,13 @@
       $('rapide-vuoto').textContent = 'Non riesco ad aprire l\'archivio delle note.';
       $('rapide-vuoto').hidden = false;
     });
+
+    // Impostazioni della copia; poco dopo l'apertura, se è ora, la copia parte da sola.
+    Archivio.uno('impostazioni', 'copia').then(function (c) {
+      if (c) { copia.indirizzo = c.indirizzo || ''; copia.ultima = c.ultima || 0; copia.errore = c.errore || ''; copia.erroreQuando = c.erroreQuando || 0; }
+      aggiornaIngranaggio();
+      setTimeout(forseCopiaAutomatica, 4000);
+    }).catch(function (e) { console.error(e); aggiornaIngranaggio(); });
 
     // Chiede al telefono di non cancellare mai i dati dell'app per fare spazio.
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();

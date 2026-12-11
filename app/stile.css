@@ -13,6 +13,7 @@
   --tasto: #F0F0F0;          /* fondo dei pulsanti tondi e della voce scelta */
   --linea: #ECECEC;
   --rosso: #D93A2B;
+  --ambra: #D97706;          /* da sistemare: copia mancante o vecchia (diverso dal giallo delle azioni) */
   --raggio: 16px;
 }
 
@@ -44,6 +45,9 @@ body.bloccato { overflow: hidden; }
 .btn-barra { position: absolute; top: 8px; width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; }
 .btn-barra.sx { left: 8px; }
 .btn-barra.dx { right: 8px; }
+.btn-barra.dx2 { right: 54px; }
+/* Pallino sull'ingranaggio: la copia su Drive manca o è vecchia (da sistemare) */
+.pallino { position: absolute; top: 9px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--ambra); box-shadow: 0 0 0 2px var(--fondo); }
 .btn-barra svg { width: 26px; height: 26px; fill: none; stroke: var(--testo); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---- Elenchi ---------------------------------------------------------- */
@@ -256,6 +260,19 @@ main { padding: 6px 0 110px; }
 .spessore i { display: block; border-radius: 50%; background: var(--testo); }
 .spessore.scelto { background: var(--tasto); }
 .gomma svg { width: 22px; height: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- Impostazioni ----------------------------------------------------- */
+.imp-titolo { font-size: 22px; font-weight: 700; padding: 6px 0 18px; }
+.imp-sezione { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+.imp-etichetta { display: block; font-size: 13.5px; color: #6F6F6F; margin-bottom: 6px; }
+.imp-campo { width: 100%; height: 48px; padding: 0 14px; border: 1.5px solid #DADADA; border-radius: 12px; font: inherit; font-size: 14.5px; outline: 0; background: var(--carta); }
+.imp-campo:focus { border-color: var(--giallo); }
+.imp-stato { margin-top: 10px; font-size: 14.5px; line-height: 1.45; color: #555; }
+.imp-stato.ambra { color: var(--ambra); }
+.imp-pulsanti { display: flex; align-items: center; gap: 10px; margin-top: 18px; }
+.btn-bianco { height: 44px; padding: 0 20px; border-radius: 22px; background: var(--carta); border: 1.5px solid #DADADA; font-size: 15.5px; font-weight: 600; }
+.btn-salva:disabled { opacity: .5; }
+.imp-versione { margin-top: 40px; font-size: 12.5px; color: #A0A0A0; }
 
 /* ---- Ricerca ---------------------------------------------------------- */
 .ricerca {

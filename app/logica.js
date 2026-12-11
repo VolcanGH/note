@@ -290,7 +290,70 @@
     return risultati;
   }
 
+  // ---- Copia di sicurezza ---------------------------------------------------
+
+  var GIORNO = 24 * 60 * 60 * 1000;
+  var OGNI_QUANTO = 7;      // giorni fra una copia automatica e l'altra
+  var IN_RITARDO = 10;      // giorni dopo i quali l'ingranaggio si accende in ambra
+  var VERSIONE_COPIA = 1;
+
+  // Tutto quello che serve per rimettere le note su un telefono nuovo. Le foto arrivano già in base64.
+  function preparaCopia(dati, ora) {
+    return {
+      app: 'note',
+      versione: VERSIONE_COPIA,
+      creata: ora || Date.now(),
+      rapide: dati.rapide || [],
+      lunghe: dati.lunghe || [],
+      cartelle: dati.cartelle || [],
+      foto: dati.foto || []     // [{ id, tipo, dati (base64) }]
+    };
+  }
+
+  // Controlla un file di copia prima di ripristinarlo. Un file di un'altra app viene rifiutato.
+  function leggiCopia(testo) {
+    var d;
+    try { d = JSON.parse(testo); } catch (e) { return { ok: false, errore: 'Il file non è una copia delle note.' }; }
+    if (!d || d.app !== 'note' || !Array.isArray(d.rapide) || !Array.isArray(d.lunghe)) {
+      return { ok: false, errore: 'Il file non è una copia delle note.' };
+    }
+    if (d.versione > VERSIONE_COPIA) return { ok: false, errore: 'La copia è di una versione più nuova dell\'app: aggiorna l\'app e riprova.' };
+    var buono = function (x) { return x && typeof x.id === 'string'; };
+    return {
+      ok: true,
+      dati: {
+        creata: d.creata || 0,
+        rapide: d.rapide.filter(buono),
+        lunghe: d.lunghe.filter(buono),
+        cartelle: (d.cartelle || []).filter(buono),
+        foto: (d.foto || []).filter(function (f) { return buono(f) && typeof f.dati === 'string'; })
+      }
+    };
+  }
+
+  // È ora di una copia automatica? Solo se l'indirizzo c'è e l'ultima ha almeno 7 giorni.
+  function serveCopia(imp, ora) {
+    if (!imp || !imp.indirizzo) return false;
+    return !imp.ultima || (ora || Date.now()) - imp.ultima >= OGNI_QUANTO * GIORNO;
+  }
+
+  // L'ingranaggio in ambra: copia mai impostata, o ultima copia riuscita più vecchia di 10 giorni.
+  function copiaInRitardo(imp, ora) {
+    if (!imp || !imp.indirizzo) return true;
+    return !imp.ultima || (ora || Date.now()) - imp.ultima >= IN_RITARDO * GIORNO;
+  }
+
+  // Un indirizzo di uno script Google pubblicato come app web.
+  function indirizzoValido(s) {
+    return /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/.test(pulisci(s));
+  }
+
   var Logica = {
+    preparaCopia: preparaCopia,
+    leggiCopia: leggiCopia,
+    serveCopia: serveCopia,
+    copiaInRitardo: copiaInRitardo,
+    indirizzoValido: indirizzoValido,
     fotoUsate: fotoUsate,
     misuraRidotta: misuraRidotta,
     fotoDaSistemare: fotoDaSistemare,
