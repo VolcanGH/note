@@ -293,9 +293,14 @@
   // ---- Copia di sicurezza ---------------------------------------------------
 
   var GIORNO = 24 * 60 * 60 * 1000;
-  var OGNI_QUANTO = 7;      // giorni fra una copia automatica e l'altra
-  var IN_RITARDO = 10;      // giorni dopo i quali l'ingranaggio si accende in ambra
+  var IN_RITARDO = 3;       // giorni senza copia dopo i quali l'ingranaggio si accende in ambra
   var VERSIONE_COPIA = 1;
+
+  // Il giorno di calendario (sull'ora del telefono) di un momento: "2026-12-13".
+  function giorno(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  }
 
   // Tutto quello che serve per rimettere le note su un telefono nuovo. Le foto arrivano già in base64.
   function preparaCopia(dati, ora) {
@@ -331,13 +336,14 @@
     };
   }
 
-  // È ora di una copia automatica? Solo se l'indirizzo c'è e l'ultima ha almeno 7 giorni.
+  // È ora di una copia automatica? Una al giorno: se l'indirizzo c'è e oggi non ne è ancora riuscita una.
+  // Conta il giorno di calendario, non le 24 ore: la prima apertura di ogni giorno fa la copia.
   function serveCopia(imp, ora) {
     if (!imp || !imp.indirizzo) return false;
-    return !imp.ultima || (ora || Date.now()) - imp.ultima >= OGNI_QUANTO * GIORNO;
+    return !imp.ultima || giorno(imp.ultima) !== giorno(ora || Date.now());
   }
 
-  // L'ingranaggio in ambra: copia mai impostata, o ultima copia riuscita più vecchia di 10 giorni.
+  // L'ingranaggio in ambra: copia mai impostata, o ultima copia riuscita più vecchia di 3 giorni.
   function copiaInRitardo(imp, ora) {
     if (!imp || !imp.indirizzo) return true;
     return !imp.ultima || (ora || Date.now()) - imp.ultima >= IN_RITARDO * GIORNO;

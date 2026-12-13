@@ -249,15 +249,25 @@ prova('copia: elementi rovinati scartati', () => {
   assert.deepStrictEqual(letta.dati.cartelle, []);
 });
 
-prova('copia automatica: ogni 7 giorni, solo con l\'indirizzo; ambra dopo 10 o se manca', () => {
+prova('copia automatica: una al giorno di calendario, solo con l\'indirizzo', () => {
+  const ieri805 = new Date(2026, 11, 12, 8, 5).getTime();
+  const oggi800 = new Date(2026, 11, 13, 8, 0).getTime();
+  const oggi1900 = new Date(2026, 11, 13, 19, 0).getTime();
+  const oggi001 = new Date(2026, 11, 13, 0, 1).getTime();
+  const ieri2359 = new Date(2026, 11, 12, 23, 59).getTime();
+  assert.ok(!L.serveCopia({}, oggi800), 'senza indirizzo mai');
+  assert.ok(L.serveCopia({ indirizzo: 'x' }, oggi800), 'mai fatta');
+  assert.ok(L.serveCopia({ indirizzo: 'x', ultima: ieri805 }, oggi800), 'ieri alle 8:05, oggi alle 8:00: meno di 24 ore ma è un altro giorno');
+  assert.ok(!L.serveCopia({ indirizzo: 'x', ultima: oggi800 }, oggi1900), 'già fatta oggi');
+  assert.ok(L.serveCopia({ indirizzo: 'x', ultima: ieri2359 }, oggi001), 'passata la mezzanotte');
+});
+
+prova('pallino ambra: copia mai impostata o ultima riuscita da 3 giorni', () => {
   const ora = 100 * GIORNO;
-  assert.ok(!L.serveCopia({}, ora));
-  assert.ok(L.serveCopia({ indirizzo: 'x' }, ora), 'mai fatta');
-  assert.ok(!L.serveCopia({ indirizzo: 'x', ultima: ora - 6 * GIORNO }, ora));
-  assert.ok(L.serveCopia({ indirizzo: 'x', ultima: ora - 7 * GIORNO }, ora));
   assert.ok(L.copiaInRitardo({}, ora));
-  assert.ok(!L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 9 * GIORNO }, ora));
-  assert.ok(L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 10 * GIORNO }, ora));
+  assert.ok(L.copiaInRitardo({ indirizzo: 'x' }, ora), 'impostata ma mai riuscita');
+  assert.ok(!L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 2 * GIORNO }, ora));
+  assert.ok(L.copiaInRitardo({ indirizzo: 'x', ultima: ora - 3 * GIORNO }, ora));
 });
 
 prova('indirizzo dello script: solo app web di Google', () => {

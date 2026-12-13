@@ -2,7 +2,7 @@
 
 App per le note sul telefono (Motorola), rifatta sul modello di MIUI Note dello Xiaomi.
 È una PWA: una pagina web che si installa da Chrome e si apre dall'icona, anche senza rete.
-Le note stanno sul telefono (archivio IndexedDB di Chrome); una **copia settimanale** va sul Google Drive personale tramite uno script Google (vedi `Copia-su-Drive.md`).
+Le note stanno sul telefono (archivio IndexedDB di Chrome); una **copia al giorno** va sul Google Drive personale tramite uno script Google (vedi `Copia-su-Drive.md`).
 
 Piano e decisioni: `Piano.md`.
 
@@ -65,8 +65,8 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 ## Copia su Drive e ripristino
 
 - **Ingranaggio** in alto a destra → Impostazioni: indirizzo dello script, «Fai una copia adesso», «Ripristina». In fondo il numero di versione dell'app (serve a capire se il telefono è aggiornato).
-- La copia parte **da sola** all'apertura dell'app (o al ritorno sull'app) se l'ultima riuscita ha almeno 7 giorni; al massimo un tentativo all'ora.
-- **Pallino arancio scuro** sull'ingranaggio: copia non impostata, o ultima copia riuscita più vecchia di 10 giorni.
+- La copia parte **da sola una volta al giorno**: alla prima apertura dell'app (o al ritorno sull'app) in un giorno di calendario in cui non ne è ancora riuscita una; se non riesce, riprova al massimo una volta all'ora. Lo script tiene le ultime 14 copie.
+- **Pallino arancio scuro** sull'ingranaggio: copia non impostata, o ultima copia riuscita più vecchia di 3 giorni.
 - La copia è un file JSON con note rapide, note lunghe (disegni compresi), cartelle e foto (in base64). Limite di Google: circa 50 MB per copia; l'app si ferma a 45 MB e lo dice.
 - **Ripristina**: si sceglie il file (anche da Drive); sostituisce tutte le note del telefono in un colpo solo, e se qualcosa va storto non cambia niente. Un file di un'altra app viene rifiutato.
 - L'indirizzo dello script **non va mai nel codice** (il repository è pubblico): sta solo nelle impostazioni del telefono.

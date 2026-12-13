@@ -1,20 +1,23 @@
 # Copia delle note su Google Drive: da fare una volta sola
 
-Ci vogliono circa 10 minuti, dal PC. Si usa l'**account Google personale**: le note sono tue, non dell'ufficio.
+Ci vogliono circa 10 minuti, dal PC.
+Si usa l'**account Google personale**, lo stesso di Claude. L'indirizzo esatto è nella *Mappa app e account* sul PC: qui non lo scrivo, perché questo file è pubblico.
 
 ## 1. Lo script sul tuo Google
 
-1. Apri **script.google.com** ed entra con l'account personale. Controlla l'icona in alto a destra: dev'essere quello giusto.
+1. Apri Chrome in **incognito** (Ctrl+Maiusc+N), vai su **script.google.com** ed entra **solo** con l'account personale.
+   - L'incognito serve perché, se nel browser ci sono più account Google aperti (ufficio, magazzino…), lo script può nascere sull'account sbagliato o dare errori al momento del permesso.
+   - Prima di andare avanti, controlla l'icona in alto a destra.
 2. Clicca **Nuovo progetto**. In alto clicca su «Progetto senza titolo» e chiamalo **Note - copie**.
 3. Nell'editor cancella tutto quello che c'è e incolla il contenuto del file `drive/Codice.gs`, che trovi nella cartella dell'app. Poi salva con il dischetto o con Ctrl+S.
 4. **Dai il permesso di usare Drive.** In alto, nella tendina accanto a «Esegui», scegli `autorizza` e clicca **Esegui**.
-   - Google chiede l'autorizzazione: clicca **Rivedi autorizzazioni** e scegli il tuo account.
+   - Google chiede l'autorizzazione: clicca **Rivedi autorizzazioni** e scegli l'account personale.
    - Compare «Google non ha verificato questa app». Clicca **Avanzate**, poi **Vai a Note - copie (non sicuro)**, poi **Consenti**.
    - «Non verificata» vuol dire solo che lo script l'hai messo tu, non un'azienda.
-   - In Drive compare la cartella **Note - copie**.
+   - Nel Drive dell'account personale compare la cartella **Note - copie**.
 5. In alto a destra clicca **Esegui il deployment**, poi **Nuovo deployment**.
    - Clicca l'ingranaggio accanto a «Seleziona tipo» e scegli **App web**.
-   - **Esegui come:** Me. **Chi ha accesso:** Chiunque.
+   - **Esegui come:** Me (deve comparire l'indirizzo dell'account personale). **Chi ha accesso:** Chiunque.
    - Clicca **Esegui il deployment**.
 6. Copia l'**URL dell'app web**: finisce con `/exec`.
 
@@ -23,10 +26,20 @@ Ci vogliono circa 10 minuti, dal PC. Si usa l'**account Google personale**: le n
 7. Manda l'indirizzo al telefono, per esempio su WhatsApp a te stesso o per mail.
 8. Sul Motorola apri l'app Note, tocca l'**ingranaggio**, incolla l'indirizzo e tocca **Fai una copia adesso**.
    - Deve comparire «Copia salvata su Drive».
-   - In Drive, nella cartella «Note - copie», c'è il file della copia.
+   - Nel Drive dell'account personale, cartella «Note - copie», c'è il file della copia.
    - Il pallino sull'ingranaggio si spegne.
 
-Da qui in poi la copia si fa **da sola**: la prima volta che apri l'app dopo 7 giorni dall'ultima copia. Lo script tiene le ultime 8 copie (circa due mesi) e manda le più vecchie nel cestino di Drive.
+Da qui in poi la copia si fa **da sola, una al giorno**: la prima volta che apri l'app ogni giorno. Se quel giorno non apri l'app, la copia non serve, perché non hai cambiato niente.
+
+Lo script tiene le **ultime 14 copie** (due settimane) e manda le più vecchie nel cestino di Drive.
+
+Se per 3 giorni non riesce nessuna copia, ad esempio perché sei senza rete o lo script è stato tolto, l'ingranaggio si accende con il **pallino arancio scuro**. Dentro le Impostazioni trovi il motivo.
+
+## Se l'avevi già pubblicato con un altro account
+
+1. In quell'account apri script.google.com → progetto «Note - copie» → nella lista dei progetti, i tre puntini → **Rimuovi**. Così il vecchio indirizzo smette di funzionare.
+2. Nel Drive di quell'account puoi cancellare la cartella «Note - copie».
+3. Rifai i passi 1-8 qui sopra con l'account personale. Al passo 8 **sostituisci** il vecchio indirizzo con quello nuovo.
 
 ## Perché «Chiunque»
 

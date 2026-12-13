@@ -880,7 +880,7 @@
     });
   }
 
-  // Copia automatica: all'apertura dell'app, se l'ultima ha almeno 7 giorni (al massimo un tentativo all'ora).
+  // Copia automatica: alla prima apertura di ogni giorno (o tornando sull'app), al massimo un tentativo all'ora se non riesce.
   function forseCopiaAutomatica() {
     if (!Logica.serveCopia(copia) || copiaInCorso) return;
     if (Date.now() - ultimoTentativoAutomatico < 60 * 60 * 1000) return;

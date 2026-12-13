@@ -1,11 +1,12 @@
 // Note — copie di sicurezza su Google Drive.
 // Questo script riceve dall'app la copia di tutte le note e la salva come file nella cartella "Note - copie"
-// del Drive di chi lo pubblica. Tiene le ultime 8 copie (circa due mesi), le più vecchie vanno nel cestino di Drive.
+// del Drive di chi lo pubblica (l'account personale). L'app manda una copia al giorno: lo script tiene le ultime 14
+// (due settimane), le più vecchie vanno nel cestino di Drive.
 // Non legge e non restituisce mai le note: chi conosce l'indirizzo può solo aggiungere una copia.
 // Come pubblicarlo: vedi Copia-su-Drive.md nella cartella dell'app.
 
 var CARTELLA = 'Note - copie';
-var DA_TENERE = 8;
+var DA_TENERE = 14;
 
 // L'app manda la copia qui (POST, testo JSON).
 function doPost(e) {

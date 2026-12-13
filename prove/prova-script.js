@@ -61,11 +61,11 @@ prova('roba che non è una copia: rifiutata, niente file', () => {
   assert.strictEqual(t.file.length, 0);
 });
 
-prova('si tengono le ultime 8 copie, le più vecchie nel cestino', () => {
+prova('si tengono le ultime 14 copie, le più vecchie nel cestino', () => {
   const t = caricaScript();
-  for (let i = 0; i < 11; i++) post(t.s, copiaBuona);
+  for (let i = 0; i < 17; i++) post(t.s, copiaBuona);
   const vive = t.file.filter(f => !f.cestino);
-  assert.strictEqual(vive.length, 8);
+  assert.strictEqual(vive.length, 14);
   assert.deepStrictEqual(t.file.filter(f => f.cestino).map(f => f.data), [1000, 1001, 1002]);
 });
 

@@ -9,7 +9,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 |---|---|
 | Promemoria, widget | Non servono → **PWA** (app web installata da Chrome, come il Diario Cantieri) |
 | Note vecchie dello Xiaomi | Non si portano |
-| Dati | Solo sul telefono + **copia settimanale su Google Drive** (serve anche per esportare) |
+| Dati | Solo sul telefono + **copia giornaliera su Google Drive** dell'account personale (serve anche per esportare; dal 13/12/2026, prima settimanale) |
 | Box delle note lunghe | **4 colonne**, solo il titolo (fotomontaggio A) |
 | Cartelle | **Cassetto laterale** (fotomontaggio D): si apre dalle tre righe in alto a sinistra; ricerca accanto all'ingranaggio. Niente sottocartelle |
 | Dentro la nota lunga | Scrivere, **grassetto**, disegnare (dentro la nota, come ora), **foto** |
@@ -27,7 +27,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 2. **Note lunghe.** *Pubblicata il 10/12/2026 (v4), insieme ai ritocchi delle rapide: Salva a sinistra, Sottoattività a destra, cestino in alto a destra, testo spuntato barrato; le stesse regole valgono per la nota lunga.* Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
 3. **Disegno** dentro la nota. *Pubblicata il 10/12/2026 (v5).*
 4. **Foto** dentro la nota. *Pubblicata il 10/12/2026 (v6).*
-5. **Copia settimanale su Google Drive** e ripristino da una copia. *Pubblicata l'11/12/2026 (v7); manca la parte su Google, che fa Mirko seguendo `Copia-su-Drive.md`.*
+5. **Copia giornaliera su Google Drive** e ripristino da una copia. *Pubblicata l'11/12/2026 (v7, settimanale), rifatta il 13/12/2026 (v8): una copia al giorno, account personale; manca la parte su Google, che fa Mirko seguendo `Copia-su-Drive.md`.*
 
 ## Scelte mie da confermare
 
@@ -44,4 +44,4 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 - **Note lunghe, tappa 2:** ordine per data di modifica (come lo Xiaomi): una nota appena modificata torna in alto; spostarla di cartella o fissarla non la fa salire. Tocco lungo per il menu di note e cartelle. Una nota vecchia si apre senza tastiera (si apre toccando il testo). Il campo del titolo mostra «Titolo» in grigio quando è vuoto.
 - **Disegno, tappa 3:** un foglio grande quanto lo schermo (non si allunga scorrendo); il disegno va sotto la riga del cursore; nella box della griglia una nota con solo un disegno si chiama «Disegno»; svuotando il foglio e salvando, il disegno sparisce dalla nota.
 - **Foto, tappa 4:** 1600 px sul lato lungo, qualità JPEG 0,82; toccando la foto si vede grande (niente zoom con due dita per ora); le foto si possono scegliere anche più di una alla volta.
-- **Copia, tappa 5:** account Google **personale**; script pubblicato come app web «Esegui come: Me, Chi ha accesso: Chiunque» senza codice segreto in più (la protezione è l'indirizzo, che sta solo sul telefono, e lo script sa solo aggiungere copie); ultime 8 copie tenute su Drive; pallino arancio scuro sull'ingranaggio dopo 10 giorni senza copia; il ripristino sostituisce tutto (niente unione fra note del telefono e della copia).
+- **Copia, tappa 5 (rifatta il 13/12/2026):** account Google personale (lo stesso di Claude; l'email non si scrive nei file del repository, che è pubblico); script pubblicato a mano in incognito come app web «Esegui come: Me, Chi ha accesso: Chiunque» senza codice segreto in più (la protezione è l'indirizzo, che sta solo sul telefono, e lo script sa solo aggiungere copie); **una copia al giorno** (giorno di calendario, alla prima apertura); **ultime 14 copie** tenute su Drive; pallino arancio scuro sull'ingranaggio dopo **3 giorni** senza copia; il ripristino sostituisce tutto (niente unione fra note del telefono e della copia).
