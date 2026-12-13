@@ -273,14 +273,19 @@ function cancella(trovato) {
   return { testo: t, da: trovato.getStartOffset() };
 }
 
-// Mette il valore al posto del segnaposto, con lo stesso carattere del segnaposto (misura, grassetto…):
+// Mette il valore al posto del segnaposto, con lo stesso carattere del segnaposto (misura, colore…):
 // gli attributi si leggono prima di cancellarlo e si rimettono sul testo nuovo.
+// Grassetto, corsivo e sottolineato sempre spenti: i dati scritti sul foglio sono testo normale
+// (Google trascinava sulla prima riga della descrizione lo stile dell'intestazione sopra).
 function sostituisci(body, nome, valore) {
   var trovato, volte = 0;
   while ((trovato = body.findText('\\{' + nome + '\\}')) && volte++ < 5) {
     var t = trovato.getElement().asText();
     var attributi = {}, letti = t.getAttributes(trovato.getStartOffset());
     Object.keys(letti).forEach(function (k) { if (letti[k] !== null && letti[k] !== undefined) attributi[k] = letti[k]; });
+    attributi[DocumentApp.Attribute.BOLD] = false;
+    attributi[DocumentApp.Attribute.ITALIC] = false;
+    attributi[DocumentApp.Attribute.UNDERLINE] = false;
     var dove = cancella(trovato);
     if (valore) {
       dove.testo.insertText(dove.da, valore);

@@ -15,7 +15,8 @@ function docRapportino(id, nome, righe) {
       const f = trovaIn(re); if (!f) return null;
       const testo = {
         // il segnaposto della descrizione nel modello è a 12 punti, gli altri col carattere normale
-        getAttributes(a) { return /^\{d\d\d\}/.test(f.p.testo.slice(a)) ? { FONT_SIZE: 12, BOLD: null } : { FONT_SIZE: null }; },
+        // come nel PDF vero: la prima riga della descrizione arrivava in grassetto e sottolineata
+        getAttributes(a) { return /^\{d01\}/.test(f.p.testo.slice(a)) ? { FONT_SIZE: 12, BOLD: true, UNDERLINE: true, ITALIC: null } : /^\{d\d\d\}/.test(f.p.testo.slice(a)) ? { FONT_SIZE: 12, BOLD: null } : { FONT_SIZE: null }; },
         setAttributes(a, b, at) { f.p.attributi.push([a, b, at]); },
         deleteText(a, b) { f.p.testo = f.p.testo.slice(0, a) + f.p.testo.slice(b + 1); },
         insertText(a, v) { f.p.testo = f.p.testo.slice(0, a) + v + f.p.testo.slice(a); },
@@ -110,6 +111,7 @@ function caricaScript(opz) {
     },
     DocumentApp: {
       ParagraphHeading: { TITLE: 'TITLE', HEADING1: 'H1', HEADING2: 'H2' },
+      Attribute: { BOLD: 'BOLD', ITALIC: 'ITALIC', UNDERLINE: 'UNDERLINE' },
       create(nome) { const id = 'doc' + (++numero); documenti[id] = nuovoDocumento(id, nome); sciolti[id] = nuovoFile(nome, 'application/vnd.google-apps.document', id); return documenti[id]; },
       openById(id) { return documenti[id]; }
     },
@@ -249,7 +251,12 @@ prova('rapportino: PDF con i dati al posto dei segnaposto, puntini della descriz
   assert.ok(!/\{[a-zA-Z0-9]+\}/.test(pdf[0].contenuto), 'nessun segnaposto rimasto');
   const descr = pdf[0].attributi.find(x => x[0] === 'Demolizione cordolo');
   assert.ok(descr, 'carattere rimesso sul testo della descrizione');
-  assert.strictEqual(JSON.stringify(descr[1]), JSON.stringify([[0, 18, { FONT_SIZE: 12 }]]), 'a 12 punti, senza gli attributi vuoti');
+  assert.strictEqual(descr[1].length, 1);
+  const [da, a, at] = descr[1][0];
+  assert.strictEqual(da + ',' + a, '0,18');
+  assert.strictEqual(at.FONT_SIZE, 12, 'a 12 punti come il segnaposto');
+  assert.ok(at.BOLD === false && at.UNDERLINE === false && at.ITALIC === false, 'mai grassetto, sottolineato o corsivo, anche se il segnaposto lo era');
+  assert.ok(Object.keys(at).every(k => at[k] !== null), 'senza gli attributi vuoti');
   assert.strictEqual(pdf[0].immagini.length, 1, 'solo la firma del compilatore');
   assert.strictEqual(pdf[0].immagini[0].h, 50);
   assert.strictEqual(pdf[0].immagini[0].w, 150);

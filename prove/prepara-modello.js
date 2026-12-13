@@ -64,6 +64,10 @@ const nn = n => String(n).padStart(2, '0');
 // Lo stacco fra una tabella e l'altra: una riga vuota alta esattamente 5 punti.
 // Google impagina più largo di Word e di LibreOffice: sulla pagina 1 serve tenere margine (vedi sotto).
 const SPAZIATORE = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="100" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+// Il carattere della descrizione: 12 punti, e detto chiaro niente grassetto, corsivo o sottolineato
+// (la riga sopra, «DESCRIZIONE LAVORAZIONE», è in grassetto sottolineato e Google lo trascinava sulla prima riga).
+const NORMALE_12 = '<w:b w:val="0"/><w:bCs w:val="0"/><w:i w:val="0"/><w:iCs w:val="0"/>' +
+  `<w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/><w:u w:val="none"/>`;
 // Altezza delle righe delle tabelle della pagina 1 (sul foglio di Word erano 425 = 0,75 cm).
 const RIGA_P1 = 400;
 
@@ -133,8 +137,8 @@ async function main() {
         righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom w:val="dotted" w:sz="6" w:space="0" w:color="A6A6A6"/>`, 390,
           `<w:p><w:pPr>` +
           `<w:spacing w:before="0" w:after="70" w:line="240" w:lineRule="auto"/><w:ind w:left="57" w:right="57"/>` +
-          `<w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr></w:pPr>` +
-          `<w:r><w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr><w:t>{d${nn(k)}}</w:t></w:r></w:p>`);
+          `<w:rPr>${NORMALE_12}</w:rPr></w:pPr>` +
+          `<w:r><w:rPr>${NORMALE_12}</w:rPr><w:t>{d${nn(k)}}</w:t></w:r></w:p>`);
       }
       // una striscia bassa che chiude il riquadro sotto l'ultima riga a puntini
       righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom ${nero}/>`, 80,
