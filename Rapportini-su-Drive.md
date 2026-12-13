@@ -15,15 +15,17 @@ L'indirizzo resta lo stesso: sul telefono non cambia niente.
 
 5. Sul PC il modello pronto è nella cartella dell'app: `modelli/Modello rapportino economia.docx`. È il vostro MOD. 08-9 con le caselle segnate per lo script.
 6. Su **drive.google.com** trascina dentro il file: va bene in qualsiasi cartella.
-7. Tasto destro sul file → **Apri con** → **Documenti Google**. Si apre una copia «Documento Google» con lo stesso nome, **Modello rapportino economia**. È quella che usa lo script.
-   - Nelle caselle vedi scritte come `{data}`, `{m1o}`, `{a05}`: è normale, sono i posti dove lo script scrive i dati. Non toccarle e non cambiare il nome del documento.
+7. Tasto destro sul file → **Apri con** → **Documenti Google**. Si apre, ma è **ancora un file Word**: accanto al titolo c'è la scritta **.DOCX**. Lo script così non lo trova.
+8. Nel documento aperto: menu **File** → **Salva come documento Google**. Si apre una scheda nuova: questo è il Documento Google che usa lo script.
+   - Controlla il titolo in alto a sinistra: dev'essere esattamente **Modello rapportino economia**, senza «.docx». Se non è così, cliccaci sopra e correggilo.
+   - Nelle caselle vedi scritte come `{data}`, `{m1o}`, `{a05}`: è normale, sono i posti dove lo script scrive i dati. Non toccarle.
    - Il file `.docx` caricato al punto 6 adesso puoi cancellarlo.
 
 ## 3. Prova
 
-8. Sul telefono chiudi e riapri l'app due volte: in Impostazioni, in fondo, deve comparire **Versione 10**.
-9. Scheda con la **cartellina** → **+** → compila → **Crea PDF**.
-10. Nel Drive compare la cartella **Rapportini economia** con il PDF `AAAA-MM-GG – Cantiere.pdf`.
+9. Sul telefono chiudi e riapri l'app due volte: in Impostazioni, in fondo, deve comparire **Versione 10**.
+10. Scheda con la **cartellina** → **+** → compila → **Crea PDF**.
+11. Nel Drive compare la cartella **Rapportini economia** con il PDF `AAAA-MM-GG – Cantiere.pdf`.
 
 **Mandami il primo PDF, o una foto dello schermo:** controllo che sia uguale al modello di carta. Google impagina in modo leggermente diverso da Word, e se serve correggo il modello.
 
