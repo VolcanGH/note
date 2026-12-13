@@ -61,6 +61,12 @@ function cambiaRighe(tbl, f) { let k = -1; return tbl.replace(/<w:tr[ >][\s\S]*?
 
 const nn = n => String(n).padStart(2, '0');
 
+// Lo stacco fra una tabella e l'altra: una riga vuota alta esattamente 5 punti.
+// Google impagina più largo di Word e di LibreOffice: sulla pagina 1 serve tenere margine (vedi sotto).
+const SPAZIATORE = '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="100" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+// Altezza delle righe delle tabelle della pagina 1 (sul foglio di Word erano 425 = 0,75 cm).
+const RIGA_P1 = 400;
+
 async function main() {
   const zip = await JSZip.loadAsync(fs.readFileSync(ORIGINALE));
   let doc = await zip.file('word/document.xml').async('string');
@@ -69,7 +75,7 @@ async function main() {
   const runLogo = elementoCon(doc, 'name="Immagine 1"', 'w:r');
   const pic = trova(/<pic:pic[\s\S]*?<\/pic:pic>/, runLogo, 'immagine del logo')[0];
   const [cx0, cy0] = trova(/<wp:extent cx="(\d+)" cy="(\d+)"/, runLogo, 'misure logo').slice(1).map(Number);
-  const cy = 1040000, cx = Math.round(cx0 * cy / cy0); // alto quanto le 4 righe dei dati (3 cm)
+  const cy = 960000, cx = Math.round(cx0 * cy / cy0); // un filo meno alto delle 4 righe dei dati (2,7 cm)
   const picIn = pic.replace(/<a:ext cx="\d+" cy="\d+"\/>/, `<a:ext cx="${cx}" cy="${cy}"/>`);
   const logoInLinea = `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>` +
     `<wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="101" name="Logo"/><wp:cNvGraphicFramePr>` +
@@ -91,10 +97,10 @@ async function main() {
   const titolo = `<w:tbl><w:tblPr><w:tblW w:w="10915" w:type="dxa"/><w:tblInd w:w="-577" w:type="dxa"/>` +
     `<w:tblBorders><w:top ${bordo}/><w:left ${bordo}/><w:bottom ${bordo}/><w:right ${bordo}/></w:tblBorders>` +
     `<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="70" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tblCellMar></w:tblPr>` +
-    `<w:tblGrid><w:gridCol w:w="10915"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="540" w:hRule="exact"/></w:trPr>` +
+    `<w:tblGrid><w:gridCol w:w="10915"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="480" w:hRule="exact"/></w:trPr>` +
     `<w:tc><w:tcPr><w:tcW w:w="10915" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>` +
     `<w:r><w:rPr><w:b/><w:color w:val="0070C0"/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr><w:t>RAPPORTINO LAVORAZIONE IN ECONOMIA</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
-    `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="12"/></w:rPr></w:pPr></w:p>`;
+    SPAZIATORE;
 
   let T = tabelle(doc);
   if (T.length !== 8) throw new Error('Mi aspettavo 8 tabelle, ne trovo ' + T.length);
@@ -103,7 +109,7 @@ async function main() {
   // ---- 3. Dati e descrizione (tabella 0), con il logo nella terza colonna delle prime 4 righe.
   nuove[0] = cambiaRighe(T[0].xml, (r, tr) => {
     if (r <= 3) {
-      tr = tr.replace(/<w:gridAfter w:val="1"\/><w:wAfter w:w="2835" w:type="dxa"\/>/, '');
+      tr = tr.replace(/<w:gridAfter w:val="1"\/><w:wAfter w:w="2835" w:type="dxa"\/>/, '').replace(/w:trHeight w:val="425"/, 'w:trHeight w:val="' + RIGA_P1 + '"');
       tr = cambiaCelle(tr, (k, tc) => k === 1 ? segnaposto(tc, ['data', 'cant', 'via', 'comp'][r]) : tc);
       const nil = '<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>';
       const cella = `<w:tc><w:tcPr><w:tcW w:w="2835" w:type="dxa"/><w:vMerge${r === 0 ? ' w:val="restart"' : ''}/>${nil}<w:vAlign w:val="center"/></w:tcPr>` +
@@ -113,21 +119,25 @@ async function main() {
     if (r === 4) {
       // Descrizione: una riga di tabella per ogni riga del foglio (11), con i puntini grigi sotto tutta la riga
       // e il testo a 12 punti appoggiato sopra, come scritto a mano. Al posto della cella unica con le tabulazioni.
-      const intest = elementoCon(tr, 'DESCRIZIONE LAVORAZIONE', 'w:p');
+      // l'intestazione senza la spaziatura larga del Word (interlinea 1,75), che in Google allarga la riga
+      const intest = elementoCon(tr, 'DESCRIZIONE LAVORAZIONE', 'w:p')
+        .replace(/<w:spacing [^>]*\/>/, '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>');
       const nero = 'w:val="single" w:sz="8" w:space="0" w:color="000000"';
       const cella = (bordi, alto, contenuto) => `<w:tr><w:trPr><w:trHeight w:val="${alto}" w:hRule="exact"/></w:trPr>` +
         `<w:tc><w:tcPr><w:tcW w:w="10915" w:type="dxa"/><w:gridSpan w:val="3"/><w:tcBorders>${bordi}</w:tcBorders><w:vAlign w:val="bottom"/></w:tcPr>${contenuto}</w:tc></w:tr>`;
       const lati = `<w:left ${nero}/><w:right ${nero}/>`;
-      let righe = cella(`<w:top ${nero}/>${lati}<w:bottom w:val="nil"/>`, 400, intest);
+      let righe = cella(`<w:top ${nero}/>${lati}<w:bottom w:val="nil"/>`, 360, intest);
+      // I puntini sono il bordo in fondo alla casella (non del paragrafo, che Google disegna attaccato
+      // alle lettere come una sottolineatura); il testo sta un po' più su, come su un foglio a righe.
       for (let k = 1; k <= C.righeDescrizione; k++) {
-        righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom w:val="nil"/>`, 430,
-          `<w:p><w:pPr><w:pBdr><w:bottom w:val="dotted" w:sz="6" w:space="1" w:color="A6A6A6"/></w:pBdr>` +
-          `<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="57" w:right="57"/>` +
+        righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom w:val="dotted" w:sz="6" w:space="0" w:color="A6A6A6"/>`, 390,
+          `<w:p><w:pPr>` +
+          `<w:spacing w:before="0" w:after="70" w:line="240" w:lineRule="auto"/><w:ind w:left="57" w:right="57"/>` +
           `<w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr></w:pPr>` +
           `<w:r><w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr><w:t>{d${nn(k)}}</w:t></w:r></w:p>`);
       }
       // una striscia bassa che chiude il riquadro sotto l'ultima riga a puntini
-      righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom ${nero}/>`, 100,
+      righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom ${nero}/>`, 80,
         '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="4"/></w:rPr></w:pPr></w:p>');
       return righe;
     }
@@ -167,6 +177,9 @@ async function main() {
   // ---- 10. Discarica: 2 righe.
   nuove[7] = cambiaRighe(T[7].xml, (r, tr) => r < 2 ? tr : cambiaCelle(tr, (k, tc) => segnaposto(tc, 'r' + (r - 1) + 'tpq'[k])));
 
+  // Pagina 1: manodopera, attrezzatura e mezzi con le righe un po' più basse del Word.
+  [1, 2, 3].forEach(t => { nuove[t] = nuove[t].replace(/w:trHeight w:val="425"/g, 'w:trHeight w:val="' + RIGA_P1 + '"'); });
+
   // Le tabelle nuove al posto delle vecchie (dall'ultima, così le posizioni restano giuste).
   for (let t = T.length - 1; t >= 0; t--) doc = doc.slice(0, T[t].i) + nuove[t] + doc.slice(T[t].i + T[t].xml.length);
   doc = doc.replace('<w:body>', '<w:body>' + titolo);
@@ -189,11 +202,13 @@ async function main() {
 
   // Le righe vuote fra una tabella e l'altra diventano più basse (carattere da 6): pagina 1 deve tenere
   // tutto fino a «segue…», anche se Google impagina un po' più largo di Word.
-  doc = doc.replace(/(<\/w:tbl>)(<w:p(?: [^>]*)?><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"\/>)(<\/w:pPr><\/w:p>)(?=<w:tbl>)/g,
-    '$1$2<w:rPr><w:sz w:val="12"/><w:szCs w:val="12"/></w:rPr>$3');
+  doc = doc.replace(/(<\/w:tbl>)<w:p(?: [^>]*)?><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"\/><\/w:pPr><\/w:p>(?=<w:tbl>)/g,
+    '$1' + SPAZIATORE);
 
   // ---- 12. Pagina: margine alto più piccolo (prima il titolo stava nel margine) e pagina 2 sempre dalla carotatrice.
-  doc = doc.replace(/<w:pgMar w:top="1135"/, '<w:pgMar w:top="567"');
+  // Google impagina la pagina 1 circa 2 cm più lunga di LibreOffice: con le misure qui sopra resta margine.
+  doc = doc.replace(/<w:pgMar w:top="1135"/, '<w:pgMar w:top="454"');
+  doc = doc.replace(/(<w:pPr><w:spacing )w:before="60" (w:after="0" w:line="240" w:lineRule="auto"\/><w:jc w:val="right"\/>)/, '$1w:before="0" $2');
   doc = doc.replace(/(<w:t>segue…<\/w:t><\/w:r>)/, '$1<w:r><w:br w:type="page"/></w:r>');
 
   // Controllo: tutti i segnaposto che lo script si aspetta ci sono, una volta sola.
