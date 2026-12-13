@@ -54,6 +54,11 @@ body.bloccato { overflow: hidden; }
 main { padding: 6px 0 110px; }
 .elenco { list-style: none; }
 .vuoto { margin: 48px 24px; text-align: center; color: var(--grigio); font-size: 15px; }
+/* Swipe: la scheda nuova entra con un breve scorrimento dal lato verso cui si è spinto */
+.entra-destra { animation: daDestraScheda .18s ease-out; }
+.entra-sinistra { animation: daSinistraScheda .18s ease-out; }
+@keyframes daDestraScheda { from { transform: translateX(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes daSinistraScheda { from { transform: translateX(-40px); opacity: .4; } to { transform: none; opacity: 1; } }
 
 .nota {
   background: var(--carta); border-radius: var(--raggio);

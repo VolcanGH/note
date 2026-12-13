@@ -2,11 +2,14 @@
 // Questo script riceve dall'app la copia di tutte le note e la salva come file nella cartella "Note - copie"
 // del Drive di chi lo pubblica (l'account personale). L'app manda una copia al giorno: lo script tiene le ultime 14
 // (due settimane), le più vecchie vanno nel cestino di Drive.
+// Ogni volta aggiorna anche il Google Doc "Note leggibili" nella stessa cartella: le note da leggere dal PC.
 // Non legge e non restituisce mai le note: chi conosce l'indirizzo può solo aggiungere una copia.
 // Come pubblicarlo: vedi Copia-su-Drive.md nella cartella dell'app.
 
 var CARTELLA = 'Note - copie';
 var DA_TENERE = 14;
+var NOME_LEGGIBILI = 'Note leggibili';
+var LARGHEZZA_IMMAGINI = 420; // punti: le foto e i disegni stanno dentro la pagina
 
 // L'app manda la copia qui (POST, testo JSON).
 function doPost(e) {
@@ -20,7 +23,10 @@ function doPost(e) {
     var nome = 'Note ' + Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd HH.mm') + '.json';
     cartella.createFile(Utilities.newBlob(testo, 'application/json', nome));
     togliVecchie(cartella);
-    return risposta({ ok: true, nome: nome });
+    // Il documento da leggere è un di più: se non riesce, la copia è comunque salvata.
+    var avviso = '';
+    try { scriviLeggibili(cartella, dati); } catch (err) { avviso = 'Note leggibili non aggiornate: ' + String(err && err.message || err); }
+    return risposta({ ok: true, nome: nome, avviso: avviso });
   } catch (err) {
     return risposta({ ok: false, errore: String(err && err.message || err) });
   }
@@ -36,10 +42,14 @@ function trovaCartella() {
   return trovate.hasNext() ? trovate.next() : DriveApp.createFolder(CARTELLA);
 }
 
+// Solo i file delle copie (.json): il documento "Note leggibili" non si tocca.
 function togliVecchie(cartella) {
   var file = [];
   var it = cartella.getFiles();
-  while (it.hasNext()) file.push(it.next());
+  while (it.hasNext()) {
+    var f = it.next();
+    if (/\.json$/i.test(f.getName())) file.push(f);
+  }
   file.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
   file.slice(DA_TENERE).forEach(function (f) { f.setTrashed(true); });
 }
@@ -48,7 +58,145 @@ function risposta(oggetto) {
   return ContentService.createTextOutput(JSON.stringify(oggetto)).setMimeType(ContentService.MimeType.JSON);
 }
 
-// Da lanciare una volta dall'editor (pulsante ▶ Esegui) per dare il permesso di usare Drive.
+// ---- Note leggibili ----------------------------------------------------------
+// Un Google Doc sempre con lo stesso nome (e lo stesso indirizzo), riscritto da capo a ogni copia.
+
+function scriviLeggibili(cartella, dati) {
+  var doc = trovaDocumento(cartella, NOME_LEGGIBILI);
+  var body = doc.getBody();
+  body.clear();
+  // Dopo clear() resta un paragrafo vuoto in cima: diventa il titolo.
+  body.getParagraphs()[0].setText('Note');
+  body.getParagraphs()[0].setHeading(DocumentApp.ParagraphHeading.TITLE);
+  piccolo(body.appendParagraph('Aggiornate ' + quando(Date.now())));
+
+  var foto = {}, cartelle = {};
+  (dati.foto || []).forEach(function (f) { foto[f.id] = f; });
+  (dati.cartelle || []).forEach(function (c) { cartelle[c.id] = c.nome; });
+
+  // Note lunghe: come nell'app, prima le fissate, poi dalla più recente.
+  var lunghe = dati.lunghe.slice().sort(function (a, b) {
+    if (!!a.fissata !== !!b.fissata) return a.fissata ? -1 : 1;
+    return (b.modificata || 0) - (a.modificata || 0);
+  });
+  body.appendParagraph('Note lunghe').setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  if (!lunghe.length) piccolo(body.appendParagraph('Nessuna nota.'));
+  lunghe.forEach(function (n) {
+    body.appendParagraph(titoloNota(n)).setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    piccolo(body.appendParagraph((cartelle[n.cartella] || 'Senza categoria') + ' · ' + quando(n.modificata) + (n.fissata ? ' · fissata in alto' : '')));
+    blocchiDaHtml(n.html).forEach(function (b) {
+      if (b.tipo === 'testo') paragrafo(body, b.pezzi);
+      else if (b.tipo === 'vuota') body.appendParagraph('');
+      else if (b.tipo === 'disegno') immagine(body, Utilities.newBlob(Utilities.base64Decode(b.dati), 'image/png', 'disegno.png'));
+      else if (b.tipo === 'foto' && foto[b.id]) immagine(body, Utilities.newBlob(Utilities.base64Decode(foto[b.id].dati), foto[b.id].tipo || 'image/jpeg', 'foto.jpg'));
+    });
+  });
+
+  // Note rapide: prima quelle da fare (dalla più nuova), poi le completate (dall'ultima completata).
+  var aperte = dati.rapide.filter(function (r) { return !r.fatta; }).sort(function (a, b) { return (b.creata || 0) - (a.creata || 0); });
+  var fatte = dati.rapide.filter(function (r) { return r.fatta; }).sort(function (a, b) { return (b.completata || 0) - (a.completata || 0); });
+  body.appendParagraph('Note rapide').setHeading(DocumentApp.ParagraphHeading.HEADING1);
+  if (!aperte.length && !fatte.length) piccolo(body.appendParagraph('Nessuna nota rapida.'));
+  aperte.forEach(function (r) { rapida(body, r); });
+  if (fatte.length) {
+    body.appendParagraph('Completate').setHeading(DocumentApp.ParagraphHeading.HEADING2);
+    fatte.forEach(function (r) { rapida(body, r); });
+  }
+  doc.saveAndClose();
+}
+
+function trovaDocumento(cartella, nome) {
+  var it = cartella.getFilesByName(nome);
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getMimeType() === MimeType.GOOGLE_DOCS && !f.isTrashed()) return DocumentApp.openById(f.getId());
+  }
+  var doc = DocumentApp.create(nome);
+  DriveApp.getFileById(doc.getId()).moveTo(cartella);
+  return doc;
+}
+
+function titoloNota(n) {
+  var t = String(n.titolo || '').trim();
+  if (t) return t;
+  var riga = String(n.testo || '').split('\n').map(function (s) { return s.trim(); }).filter(String)[0];
+  if (riga) return riga.length > 80 ? riga.slice(0, 80) + '…' : riga;
+  if (/data-disegno=/.test(n.html || '')) return 'Disegno';
+  if (/data-foto=/.test(n.html || '')) return 'Foto';
+  return 'Senza titolo';
+}
+
+function rapida(body, r) {
+  var p = body.appendParagraph((r.fatta ? '☑ ' : '☐ ') + r.testo);
+  p.editAsText().setBold(true);
+  (r.sotto || []).forEach(function (s) {
+    body.appendParagraph((s.fatta ? '☑ ' : '☐ ') + s.testo).setIndentStart(24).setIndentFirstLine(24);
+  });
+}
+
+// Un paragrafo con i pezzi in grassetto dove serve.
+function paragrafo(body, pezzi) {
+  var tutto = pezzi.map(function (x) { return x.testo; }).join('');
+  var p = body.appendParagraph(tutto);
+  var t = p.editAsText();
+  var da = 0;
+  pezzi.forEach(function (x) {
+    if (x.grassetto && x.testo.length) t.setBold(da, da + x.testo.length - 1, true);
+    da += x.testo.length;
+  });
+  return p;
+}
+
+function immagine(body, blob) {
+  var img = body.appendImage(blob);
+  var w = img.getWidth(), h = img.getHeight();
+  if (w > LARGHEZZA_IMMAGINI) { img.setWidth(LARGHEZZA_IMMAGINI); img.setHeight(Math.round(h * LARGHEZZA_IMMAGINI / w)); }
+}
+
+function piccolo(p) {
+  p.editAsText().setFontSize(9).setForegroundColor('#808080');
+  return p;
+}
+
+function quando(ts) {
+  return Utilities.formatDate(new Date(ts || 0), 'Europe/Rome', 'dd/MM/yyyy HH:mm');
+}
+
+// Il testo della nota (HTML dell'app: a capo, grassetto, disegni, foto) diviso in blocchi.
+// { tipo: 'testo', pezzi: [{ testo, grassetto }] } · { tipo: 'vuota' } · { tipo: 'disegno', dati } · { tipo: 'foto', id }
+function blocchiDaHtml(html) {
+  var blocchi = [], pezzi = [], grassetto = 0;
+  function chiudi() { if (pezzi.length) { blocchi.push({ tipo: 'testo', pezzi: pezzi }); pezzi = []; } }
+  var re = /<(\/?)([a-zA-Z]+)([^>]*)>|([^<]+)/g, m;
+  while ((m = re.exec(String(html || '')))) {
+    if (m[4] !== undefined) {
+      var t = decodifica(m[4]);
+      if (t) pezzi.push({ testo: t, grassetto: grassetto > 0 });
+      continue;
+    }
+    var chiusura = m[1] === '/', tag = m[2].toLowerCase(), att = m[3];
+    if (tag === 'b' || tag === 'strong') grassetto = Math.max(0, grassetto + (chiusura ? -1 : 1));
+    else if (tag === 'div' || tag === 'p') chiudi();
+    else if (tag === 'br') { if (!pezzi.length) blocchi.push({ tipo: 'vuota' }); chiudi(); }
+    else if (tag === 'img') {
+      chiudi();
+      var foto = /data-foto="([^"]+)"/.exec(att);
+      var dis = /data-disegno="([^"]+)"/.exec(att);
+      var src = /src="data:image\/png;base64,([^"]+)"/.exec(att);
+      if (foto) blocchi.push({ tipo: 'foto', id: foto[1] });
+      else if (dis && src) blocchi.push({ tipo: 'disegno', dati: src[1] });
+    }
+  }
+  chiudi();
+  return blocchi;
+}
+
+function decodifica(s) {
+  return s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
+}
+
+// Da lanciare dall'editor (pulsante ▶ Esegui) la prima volta e dopo ogni aggiornamento dello script:
+// fa chiedere a Google i permessi che servono (Drive e Documenti).
 function autorizza() {
   trovaCartella();
 }

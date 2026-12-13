@@ -7,3 +7,8 @@ node_modules/
 *.log
 Thumbs.db
 desktop.ini
+
+# Modelli aziendali (rapportini): mai nel repository pubblico
+*.docx
+*.pdf
+modelli/

@@ -31,7 +31,7 @@ Si usa l'**account Google personale**, lo stesso di Claude. L'indirizzo esatto �
 
 Da qui in poi la copia si fa **da sola, una al giorno**: la prima volta che apri l'app ogni giorno. Se quel giorno non apri l'app, la copia non serve, perché non hai cambiato niente.
 
-Lo script tiene le **ultime 14 copie** (due settimane) e manda le più vecchie nel cestino di Drive.
+Lo script tiene le **ultime 14 copie** (due settimane) e manda le più vecchie nel cestino di Drive. Ogni volta aggiorna anche il documento **Note leggibili**, da aprire dal PC per leggere le note.
 
 Se per 3 giorni non riesce nessuna copia, ad esempio perché sei senza rete o lo script è stato tolto, l'ingranaggio si accende con il **pallino arancio scuro**. Dentro le Impostazioni trovi il motivo.
 
@@ -57,6 +57,13 @@ Chi scoprisse l'indirizzo potrebbe al massimo aggiungere file inutili nella cart
 
 Il ripristino **sostituisce** tutte le note che ci sono sul telefono in quel momento.
 
-## Se un giorno cambio lo script
+## Quando lo script cambia (per esempio per le «Note leggibili»)
 
-Nell'editor clicca **Esegui il deployment** → **Gestisci deployment** → matita → Versione: **Nuova versione** → **Esegui il deployment**. Così l'indirizzo resta lo stesso e sul telefono non cambia niente.
+Sempre in incognito, con l'account personale:
+
+1. Apri il progetto **Note - copie** su script.google.com.
+2. Cancella tutto il codice e incolla il nuovo `drive/Codice.gs`. Salva.
+3. Tendina accanto a «Esegui»: `autorizza` → **Esegui**. Se Google chiede un permesso nuovo (per le «Note leggibili» serve anche **Documenti Google**), concedilo come la prima volta: Rivedi autorizzazioni → Avanzate → Vai a Note - copie → Consenti.
+4. **Esegui il deployment** → **Gestisci deployment** → matita ✏ → Versione: **Nuova versione** → **Esegui il deployment**.
+
+L'indirizzo resta lo stesso: sul telefono non cambia niente. Il giorno dopo (o con «Fai una copia adesso») nella cartella «Note - copie» compare il documento **Note leggibili**: le note da leggere dal PC, con disegni e foto, riscritto a ogni copia.

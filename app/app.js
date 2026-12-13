@@ -782,7 +782,7 @@
   // L'app manda tutte le note (foto comprese) allo script Google di Mirko, che le salva nel suo Drive.
   // L'indirizzo dello script sta solo sul telefono (impostazioni), mai nel codice pubblico.
 
-  var copia = { indirizzo: '', ultima: 0, errore: '', erroreQuando: 0 };
+  var copia = { indirizzo: '', ultima: 0, errore: '', erroreQuando: 0, avviso: '' };
   var copiaInCorso = false;
   var ultimoTentativoAutomatico = 0;
   var ATTESA_INVIO = 120000; // 2 minuti: con tante foto la copia è grossa
@@ -813,6 +813,7 @@
     else {
       testo = copia.ultima ? 'Ultima copia: ' + dataLeggibile(copia.ultima) + '.' : 'Nessuna copia ancora.';
       ambra = Logica.copiaInRitardo(copia);
+      if (copia.avviso) { testo += ' ' + copia.avviso; ambra = true; }
       if (copia.errore && copia.erroreQuando > copia.ultima) {
         testo += ' Ultimo tentativo non riuscito (' + dataLeggibile(copia.erroreQuando) + '): ' + copia.errore;
         ambra = true;
@@ -865,6 +866,7 @@
       if (!j || !j.ok) throw new Error((j && j.errore) || 'lo script ha rifiutato la copia.');
       copia.ultima = Date.now();
       copia.errore = '';
+      copia.avviso = j.avviso || ''; // per esempio «Note leggibili non aggiornate»
       return true;
     }).catch(function (e) {
       copia.errore = e && e.name === 'AbortError' ? 'Google non ha risposto in tempo.' :
@@ -875,12 +877,21 @@
       clearTimeout(timer);
       copiaInCorso = false;
       salvaImpCopia();
-      disegnaImpostazioni(riuscita ? { testo: 'Copia salvata su Drive (' + dataLeggibile(copia.ultima) + ').' } : null);
+      disegnaImpostazioni(riuscita ? { testo: 'Copia salvata su Drive (' + dataLeggibile(copia.ultima) + ').' + (copia.avviso ? ' ' + copia.avviso : ''), ambra: !!copia.avviso } : null);
       return riuscita;
     });
   }
 
   // Copia automatica: alla prima apertura di ogni giorno (o tornando sull'app), al massimo un tentativo all'ora se non riesce.
+  // La copia legge tutte le note e le foto: si fa partire a app già aperta e con il telefono libero,
+  // così non rallenta l'apertura.
+  function copiaQuandoLibero(attesa) {
+    setTimeout(function () {
+      if (window.requestIdleCallback) requestIdleCallback(forseCopiaAutomatica, { timeout: 5000 });
+      else forseCopiaAutomatica();
+    }, attesa);
+  }
+
   function forseCopiaAutomatica() {
     if (!Logica.serveCopia(copia) || copiaInCorso) return;
     if (Date.now() - ultimoTentativoAutomatico < 60 * 60 * 1000) return;
@@ -1072,15 +1083,47 @@
     ]);
   }
 
+  // ---- 9b. Schede e swipe ----------------------------------------------------
+
+  var SCHEDE = ['lunghe', 'rapide']; // nell'ordine della barra in alto
+
+  // verso: da dove entra la scheda nuova (per il piccolo scorrimento), o niente.
+  function vaiAllaScheda(tab, verso) {
+    if (tab === stato.tab) return;
+    stato.tab = tab;
+    localStorage.setItem(CHIAVE_TAB, tab);
+    disegnaTab();
+    window.scrollTo(0, 0);
+    var v = $('vista-' + tab);
+    v.classList.remove('entra-destra', 'entra-sinistra');
+    if (verso) { void v.offsetWidth; v.classList.add(verso === 'destra' ? 'entra-destra' : 'entra-sinistra'); }
+  }
+
+  // Swipe: il dito che scorre di lato (più in orizzontale che in verticale) cambia scheda.
+  // Non vale con una scheda o un menu aperti, né partendo da un campo dove si scrive.
+  var tocco = null;
+  document.addEventListener('touchstart', function (e) {
+    tocco = null;
+    if (livelli.length || e.touches.length !== 1) return;
+    if (e.target.closest('input, textarea, [contenteditable="true"], canvas')) return;
+    var t = e.touches[0];
+    tocco = { x: t.clientX, y: t.clientY, quando: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (!tocco || livelli.length) { tocco = null; return; }
+    var t = e.changedTouches[0];
+    var dx = t.clientX - tocco.x, dy = t.clientY - tocco.y, durata = Date.now() - tocco.quando;
+    tocco = null;
+    if (durata > 700 || Math.abs(dx) < 70 || Math.abs(dx) < 2 * Math.abs(dy)) return;
+    var i = SCHEDE.indexOf(stato.tab) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= SCHEDE.length) return;
+    vaiAllaScheda(SCHEDE[i], dx < 0 ? 'destra' : 'sinistra');
+  }, { passive: true });
+
   // ---- 10. Azioni ------------------------------------------------------------
 
   var azioni = {
-    tab: function (b) {
-      stato.tab = b.dataset.tab;
-      localStorage.setItem(CHIAVE_TAB, stato.tab);
-      disegnaTab();
-      window.scrollTo(0, 0);
-    },
+    tab: function (b) { vaiAllaScheda(b.dataset.tab); },
 
     nuova: function () {
       if (stato.tab === 'lunghe') apriEditor(null);
@@ -1285,7 +1328,7 @@
         } else {
           var r = trova(stato.rapide, id);
           if (!r) return;
-          if (stato.tab !== 'rapide') azioni.tab({ dataset: { tab: 'rapide' } });
+          vaiAllaScheda('rapide');
           apriScheda(r);
         }
       });
@@ -1357,7 +1400,7 @@
 
   // Tornando all'app (dopo ore o giorni in sottofondo) si controlla se è ora della copia.
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') setTimeout(forseCopiaAutomatica, 3000);
+    if (document.visibilityState === 'visible') copiaQuandoLibero(8000);
   });
 
   $('scheda-testo').addEventListener('input', function () {
@@ -1430,9 +1473,9 @@
 
     // Impostazioni della copia; poco dopo l'apertura, se è ora, la copia parte da sola.
     Archivio.uno('impostazioni', 'copia').then(function (c) {
-      if (c) { copia.indirizzo = c.indirizzo || ''; copia.ultima = c.ultima || 0; copia.errore = c.errore || ''; copia.erroreQuando = c.erroreQuando || 0; }
+      if (c) { copia.indirizzo = c.indirizzo || ''; copia.ultima = c.ultima || 0; copia.errore = c.errore || ''; copia.erroreQuando = c.erroreQuando || 0; copia.avviso = c.avviso || ''; }
       aggiornaIngranaggio();
-      setTimeout(forseCopiaAutomatica, 4000);
+      copiaQuandoLibero(12000);
     }).catch(function (e) { console.error(e); aggiornaIngranaggio(); });
 
     // Chiede al telefono di non cancellare mai i dati dell'app per fare spazio.

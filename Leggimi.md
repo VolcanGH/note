@@ -34,6 +34,11 @@ Piano e decisioni: `Piano.md`.
 - Tocco sul testo → modifica. Il cestino **in alto a destra** nella scheda elimina (chiede conferma; non c'è un cestino da cui recuperare).
 - Il testo con la casella spuntata è grigio e **barrato**.
 - Il tasto **Indietro** di Android chiude la scheda e salva.
+- Nella scheda: **Sottoattività a sinistra, Salva a destra** (solo nelle note rapide; scelta del 13/12/2026).
+
+## Swipe
+
+Scorrendo il dito di lato (deciso, più in orizzontale che in verticale) si passa da una scheda all'altra. Non vale con una scheda o un menu aperti, né partendo da un campo dove si scrive.
 
 ## Note lunghe: come funzionano
 
@@ -68,6 +73,7 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 - La copia parte **da sola una volta al giorno**: alla prima apertura dell'app (o al ritorno sull'app) in un giorno di calendario in cui non ne è ancora riuscita una; se non riesce, riprova al massimo una volta all'ora. Lo script tiene le ultime 14 copie.
 - **Pallino arancio scuro** sull'ingranaggio: copia non impostata, o ultima copia riuscita più vecchia di 3 giorni.
 - La copia è un file JSON con note rapide, note lunghe (disegni compresi), cartelle e foto (in base64). Limite di Google: circa 50 MB per copia; l'app si ferma a 45 MB e lo dice.
+- **Note leggibili**: a ogni copia lo script riscrive il Google Doc «Note leggibili» nella cartella delle copie (note lunghe con grassetto, disegni e foto; note rapide con ☐/☑). Se non riesce, la copia è salvata lo stesso e le Impostazioni mostrano l'avviso.
 - **Ripristina**: si sceglie il file (anche da Drive); sostituisce tutte le note del telefono in un colpo solo, e se qualcosa va storto non cambia niente. Un file di un'altra app viene rifiutato.
 - L'indirizzo dello script **non va mai nel codice** (il repository è pubblico): sta solo nelle impostazioni del telefono.
 

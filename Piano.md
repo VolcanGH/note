@@ -45,3 +45,14 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 - **Disegno, tappa 3:** un foglio grande quanto lo schermo (non si allunga scorrendo); il disegno va sotto la riga del cursore; nella box della griglia una nota con solo un disegno si chiama «Disegno»; svuotando il foglio e salvando, il disegno sparisce dalla nota.
 - **Foto, tappa 4:** 1600 px sul lato lungo, qualità JPEG 0,82; toccando la foto si vede grande (niente zoom con due dita per ora); le foto si possono scegliere anche più di una alla volta.
 - **Copia, tappa 5 (rifatta il 13/12/2026):** account Google personale (lo stesso di Claude; l'email non si scrive nei file del repository, che è pubblico); script pubblicato a mano in incognito come app web «Esegui come: Me, Chi ha accesso: Chiunque» senza codice segreto in più (la protezione è l'indirizzo, che sta solo sul telefono, e lo script sa solo aggiungere copie); **una copia al giorno** (giorno di calendario, alla prima apertura); **ultime 14 copie** tenute su Drive; pallino arancio scuro sull'ingranaggio dopo **3 giorni** senza copia; il ripristino sostituisce tutto (niente unione fra note del telefono e della copia).
+
+## Ritocchi del 13/12/2026 (v9)
+
+- Note rapide: Sottoattività a sinistra, Salva a destra (solo lì).
+- Swipe fra le schede.
+- Apertura più veloce: la copia giornaliera parte a app aperta e telefono libero. La schermata con la quaglia è di Android e non si può togliere.
+- Google Doc «Note leggibili» aggiornato a ogni copia (serve aggiornare lo script: vedi `Copia-su-Drive.md`).
+
+## Prossimo: rapportini in economia
+
+Decisioni (13/12/2026): li compila solo Mirko; PDF identico al modello `MOD. 08-9 Scheda economia REV_02`, compilato da una copia Google Doc del modello che sta solo nel Drive personale (cartella apposta per le economie); nome `AAAA-MM-GG – Cantiere.pdf`, sostituito se si rimanda; firme col dito sul telefono; tutti i campi liberi, senza elenchi né dati già scritti; righe fisse come nel modello; ore con la virgola; si compila anche senza rete e parte quando torna; terza scheda in alto con swipe. Prima del codice, fotomontaggio da approvare.
