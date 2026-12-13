@@ -278,4 +278,74 @@ prova('indirizzo dello script: solo app web di Google', () => {
   assert.ok(!L.indirizzoValido('https://esempio.com/exec'));
 });
 
+
+
+// ---- Rapportino in economia ----
+{
+  const M = L.MODULO_ECONOMIA;
+
+  prova('rapportino nuovo: righe fisse come il modello, tutto vuoto tranne la data', () => {
+    const r = L.nuovoRapportino(new Date(2026, 11, 13, 9).getTime());
+    assert.strictEqual(r.campi.data, '2026-12-13');
+    assert.strictEqual(r.campi.manodopera.length, 4);
+    assert.strictEqual(r.campi.attrezzature.length, 17);
+    assert.strictEqual(r.campi.mezzi.length, 3);
+    assert.strictEqual(r.campi.carotatrice.length, 4);
+    assert.strictEqual(r.campi.magazzino.length, 28);
+    assert.strictEqual(r.campi.ddt.length, 2);
+    assert.strictEqual(r.campi.discarica.length, 2);
+    assert.strictEqual(r.campi.cantiere + r.campi.compilatore + r.campi.descrizione, '');
+    assert.strictEqual(r.stato, 'bozza');
+  });
+
+  prova('descrizione: a capo fra le parole, parole lunghe spezzate, troppe righe segnalate', () => {
+    const d = L.righeDescrizione('uno due tre quattro', 9, 11);
+    assert.deepStrictEqual(d.righe, ['uno due', 'tre', 'quattro']);
+    assert.deepStrictEqual(L.righeDescrizione('abcdefghijkl', 5, 11).righe, ['abcde', 'fghij', 'kl']);
+    assert.deepStrictEqual(L.righeDescrizione('a\n\nb\n\n', 10, 11).righe, ['a', '', 'b'], 'a capo voluti tenuti, righe vuote in fondo tolte');
+    assert.strictEqual(L.righeDescrizione('x '.repeat(500)).troppe, true);
+    assert.strictEqual(L.righeDescrizione('Demolizione cordolo').troppe, false);
+    const giusta = Array.from({ length: 11 }, () => 'a'.repeat(M.larghezzaDescrizione)).join(' ');
+    assert.strictEqual(L.righeDescrizione(giusta).righe.length, 11);
+    assert.strictEqual(L.righeDescrizione(giusta + ' b').troppe, true);
+  });
+
+  prova('valori per il modello: uno per ogni segnaposto (firme a parte), data come sul foglio', () => {
+    const r = L.nuovoRapportino(new Date(2026, 11, 13).getTime());
+    r.campi.manodopera[3].nome = 'G.D.';
+    r.campi.attrezzature[16] = '2,5';
+    r.campi.magazzino[14].descrizione = 'Rete';
+    r.campi.discarica[1].qli = '12';
+    r.campi.descrizione = 'Prima riga\nSeconda';
+    const v = L.campiPerModello(r);
+    const attesi = M.segnaposto.filter(p => p !== 'firmaC' && p !== 'firmaK').sort();
+    assert.deepStrictEqual(Object.keys(v).sort(), attesi);
+    assert.strictEqual(v.data, '13/12/2026');
+    assert.strictEqual(v.m4n, 'G.D.');
+    assert.strictEqual(v.a17, '2,5');
+    assert.strictEqual(v.g15d, 'Rete', 'posto 15 = prima riga della colonna di destra');
+    assert.strictEqual(v.r2q, '12');
+    assert.strictEqual(v.d01, 'Prima riga');
+    assert.strictEqual(v.d02, 'Seconda');
+    assert.strictEqual(v.d03, '');
+  });
+
+  prova('nome del PDF e problemi prima dell\'invio', () => {
+    const r = L.nuovoRapportino(new Date(2026, 11, 13).getTime());
+    assert.strictEqual(L.nomeFileRapportino(r), '2026-12-13 – Senza cantiere.pdf');
+    r.campi.cantiere = 'Hotel: "Rosat"/nord';
+    assert.strictEqual(L.nomeFileRapportino(r), '2026-12-13 – Hotel Rosat nord.pdf');
+    assert.deepStrictEqual(L.problemiRapportino(r), []);
+    r.campi.cantiere = '';
+    r.campi.descrizione = 'parola '.repeat(300);
+    const p = L.problemiRapportino(r);
+    assert.ok(p.some(x => /cantiere/.test(x)) && p.some(x => /11 righe/.test(x)));
+  });
+
+  prova('modello: 162 segnaposto, tutti diversi', () => {
+    assert.strictEqual(M.segnaposto.length, 162);
+    assert.strictEqual(new Set(M.segnaposto).size, 162);
+  });
+}
+
 console.log('\n' + ok + ' prove superate');

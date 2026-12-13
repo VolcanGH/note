@@ -53,6 +53,8 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 - Apertura più veloce: la copia giornaliera parte a app aperta e telefono libero. La schermata con la quaglia è di Android e non si può togliere.
 - Google Doc «Note leggibili» aggiornato a ogni copia (serve aggiornare lo script: vedi `Copia-su-Drive.md`).
 
-## Prossimo: rapportini in economia
+## Rapportini in economia (v10, 13/12/2026)
 
 Decisioni (13/12/2026): li compila solo Mirko; PDF identico al modello `MOD. 08-9 Scheda economia REV_02`, compilato da una copia Google Doc del modello che sta solo nel Drive personale (cartella apposta per le economie); nome `AAAA-MM-GG – Cantiere.pdf`, sostituito se si rimanda; firme col dito sul telefono; tutti i campi liberi, senza elenchi né dati già scritti; righe fisse come nel modello; ore con la virgola; si compila anche senza rete e parte quando torna; terza scheda in alto con swipe. Prima del codice, fotomontaggio da approvare.
+
+Fatto: modulo unico (fotomontaggio A), terza scheda con swipe, firme col dito, PDF dallo script con il modello Google Doc, invio senza rete. Modello preparato da `prove/prepara-modello.js`: titolo e logo non più flottanti, segnaposto nelle caselle, firme in tabella senza bordi, margine alto 1 cm, pagina 2 sempre dalla carotatrice; controllato con LibreOffice e caselle piene al massimo (2 pagine come l'originale). **Da chiudere con Mirko:** caricare il modello su Drive, aggiornare lo script (`Rapportini-su-Drive.md`) e controllare il primo PDF vero fatto da Google.

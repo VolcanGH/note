@@ -11,7 +11,9 @@
   var CHIAVE_CARTELLA = 'note.cartella';
 
   var stato = {
-    tab: localStorage.getItem(CHIAVE_TAB) === 'lunghe' ? 'lunghe' : 'rapide',
+    tab: ['lunghe', 'economie'].indexOf(localStorage.getItem(CHIAVE_TAB)) >= 0 ? localStorage.getItem(CHIAVE_TAB) : 'rapide',
+    rapportini: [],
+    rapportino: null, // rapportino aperto: { r: copia di lavoro, nuovo, timer, scarta }
     rapide: [],
     lunghe: [],
     cartelle: [],
@@ -196,7 +198,7 @@
   // ---- 5. Disegno a schermo --------------------------------------------------
 
   function disegnaTab() {
-    ['lunghe', 'rapide'].forEach(function (t) {
+    ['lunghe', 'rapide', 'economie'].forEach(function (t) {
       var attiva = stato.tab === t;
       $('tab-' + t).classList.toggle('attiva', attiva);
       $('tab-' + t).setAttribute('aria-pressed', attiva ? 'true' : 'false');
@@ -297,6 +299,7 @@
     disegnaTab();
     disegnaLunghe();
     disegnaRapide();
+    disegnaEconomie();
   }
 
   // ---- 6. Scheda nota rapida -------------------------------------------------
@@ -836,11 +839,11 @@
 
   // Legge tutto dall'archivio (non dalla memoria: così la copia è quella vera).
   function preparaFileCopia() {
-    return Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle'), Archivio.tutte('foto')]).then(function (r) {
+    return Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle'), Archivio.tutte('foto'), Archivio.tutte('rapportini')]).then(function (r) {
       return Promise.all(r[3].map(function (f) {
         return base64(f.immagine).then(function (dati) { return { id: f.id, tipo: f.immagine.type || 'image/jpeg', dati: dati }; });
       })).then(function (foto) {
-        return JSON.stringify(Logica.preparaCopia({ rapide: r[0], lunghe: r[1], cartelle: r[2], foto: foto }));
+        return JSON.stringify(Logica.preparaCopia({ rapide: r[0], lunghe: r[1], cartelle: r[2], rapportini: r[4], foto: foto }));
       });
     });
   }
@@ -933,11 +936,12 @@
           return fetch('data:' + (f.tipo || 'image/jpeg') + ';base64,' + f.dati).then(function (r) { return r.blob(); })
             .then(function (b) { return { id: f.id, immagine: b }; });
         })).then(function (foto) {
-          return Archivio.ripristina({ rapide: d.rapide, lunghe: d.lunghe, cartelle: d.cartelle, foto: foto });
+          return Archivio.ripristina({ rapide: d.rapide, lunghe: d.lunghe, cartelle: d.cartelle, rapportini: d.rapportini, foto: foto });
         }).then(function () {
           stato.rapide = d.rapide;
           stato.lunghe = d.lunghe;
           stato.cartelle = d.cartelle;
+          stato.rapportini = d.rapportini;
           disegna();
           disegnaImpostazioni({ testo: 'Copia ripristinata: ' + quante(d.lunghe.length, 'nota', 'note') + ' e ' + quante(d.rapide.length, 'nota rapida', 'note rapide') + '.' });
         }).catch(function (e) {
@@ -947,6 +951,463 @@
         return 1;
       });
     });
+  }
+
+  // ---- 7e. Rapportini in economia ---------------------------------------------
+  // Il modulo MOD. 08-9 compilato sul telefono; lo script Google ne fa il PDF nella cartella «Rapportini economia».
+  // I campi sono tutti liberi (nessun elenco, niente già scritto tranne la data); le righe sono quelle del foglio.
+
+  var M = Logica.MODULO_ECONOMIA;
+  var STATI = {
+    bozza: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/>',
+    'in-attesa': '<path d="M7 17.5h10.5a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.3 9.1 4.3 4.3 0 0 0 7 17.5Z"/><path d="M12 15v-5M9.8 12 12 9.8 14.2 12"/>',
+    inviato: '<circle cx="12" cy="12" r="9"/><path d="m8 12.5 3 3 5-6"/>'
+  };
+  var NOMI_STATO = { bozza: 'Bozza', 'in-attesa': 'PDF in attesa della rete', inviato: 'PDF su Drive' };
+
+  function giornoBreve(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    if (!m) return 'Senza data';
+    return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('it-IT', { weekday: 'short', day: '2-digit', month: '2-digit' });
+  }
+
+  function disegnaEconomie() {
+    var lista = stato.rapportini.slice().sort(function (a, b) {
+      if (a.campi.data !== b.campi.data) return a.campi.data < b.campi.data ? 1 : -1;
+      return b.modificato - a.modificato;
+    });
+    var ul = $('elenco-economie');
+    ul.replaceChildren.apply(ul, lista.map(function (r) {
+      var li = el('li', 'rap');
+      li.dataset.id = r.id;
+      li.dataset.azione = 'apri-rapportino';
+      var t = el('div', 'rap-testi');
+      t.appendChild(el('b', null, r.campi.cantiere || 'Senza cantiere'));
+      var descr = String(r.campi.descrizione || '').replace(/\s+/g, ' ').trim();
+      t.appendChild(el('small', null, giornoBreve(r.campi.data) + (descr ? ' · ' + descr.slice(0, 60) : '')));
+      li.appendChild(t);
+      var s = r.stato || 'bozza';
+      li.insertAdjacentHTML('beforeend', '<svg class="rap-stato ' + s + '" viewBox="0 0 24 24" role="img" aria-label="' + NOMI_STATO[s] + '">' + STATI[s] + '</svg>');
+      return li;
+    }));
+    $('economie-vuoto').hidden = lista.length > 0;
+  }
+
+  function salvaRapportino(r) {
+    metti(stato.rapportini, r);
+    disegnaEconomie();
+    return Archivio.salva('rapportini', r).catch(erroreArchivio);
+  }
+
+  function eliminaRapportino(id) {
+    stato.rapportini = stato.rapportini.filter(function (r) { return r.id !== id; });
+    disegnaEconomie();
+    return Archivio.elimina('rapportini', id).catch(erroreArchivio);
+  }
+
+  // Cambia alcuni campi di servizio (stato, invio…) sia nell'archivio sia nella copia aperta nel modulo.
+  function aggiornaRapportino(id, cambi) {
+    var r = trova(stato.rapportini, id);
+    if (r) { r = Object.assign({}, r, cambi); salvaRapportino(r); }
+    if (stato.rapportino && stato.rapportino.r.id === id) Object.assign(stato.rapportino.r, cambi);
+    return r;
+  }
+
+  function menuRapportino(r) {
+    apriMenu(r.campi.cantiere || 'Senza cantiere', [
+      { testo: 'Elimina', icona: 'cestino', pericolo: true, fai: function () {
+        chiedi({ testo: 'Eliminare il rapportino dal telefono? Il PDF su Drive resta.' }, function () { eliminaRapportino(r.id); return 1; });
+      } }
+    ]);
+  }
+
+  // -- il modulo
+
+  function leggiPercorso(c, p) { return p.split('.').reduce(function (o, k) { return o == null ? o : o[k]; }, c); }
+  function scriviPercorso(c, p, v) {
+    var k = p.split('.'), o = c;
+    for (var i = 0; i < k.length - 1; i++) o = o[k[i]];
+    o[k[k.length - 1]] = v;
+  }
+
+  function sezione(corpo, titolo) { corpo.appendChild(el('h2', 'mod-sez', titolo)); }
+
+  function casellaMod(r, percorso, limite, opz) {
+    opz = opz || {};
+    var i = el(opz.area ? 'textarea' : 'input', 'mod-in');
+    if (!opz.area) i.type = opz.tipo || 'text';
+    i.dataset.campo = percorso;
+    i.value = leggiPercorso(r.campi, percorso) || '';
+    if (limite) i.maxLength = limite;
+    if (opz.numero) i.inputMode = 'decimal';
+    i.setAttribute('autocomplete', 'off');
+    i.setAttribute('autocapitalize', opz.numero ? 'off' : 'sentences');
+    if (opz.etichetta) i.setAttribute('aria-label', opz.etichetta);
+    return i;
+  }
+
+  function campoConEtichetta(corpo, r, etichetta, percorso, limite, opz) {
+    var d = el('div', 'mod-campo');
+    var l = el('label', null, etichetta);
+    var i = casellaMod(r, percorso, limite, Object.assign({ etichetta: etichetta }, opz));
+    i.id = 'mod-' + percorso.replace(/\./g, '-');
+    l.htmlFor = i.id;
+    d.appendChild(l);
+    d.appendChild(i);
+    corpo.appendChild(d);
+    return i;
+  }
+
+  // Una tabella del foglio: intestazione e righe con le stesse colonne.
+  function righeMod(corpo, r, chiave, colonne, griglia) {
+    var intest = el('div', 'mod-intest');
+    intest.style.gridTemplateColumns = griglia;
+    colonne.forEach(function (c) { intest.appendChild(el('span', null, c.titolo)); });
+    corpo.appendChild(intest);
+    r.campi[chiave].forEach(function (riga, k) {
+      var d = el('div', 'mod-riga');
+      d.style.gridTemplateColumns = griglia;
+      d.dataset.riga = chiave + '.' + k;
+      colonne.forEach(function (c) {
+        d.appendChild(casellaMod(r, chiave + '.' + k + '.' + c.campo, c.limite, { numero: c.numero, etichetta: c.titolo + ' riga ' + (k + 1) }));
+      });
+      corpo.appendChild(d);
+    });
+  }
+
+  function costruisciModulo(r) {
+    var L = M.limiti, corpo = $('modulo-corpo');
+    corpo.replaceChildren();
+
+    sezione(corpo, 'Dati');
+    campoConEtichetta(corpo, r, 'Data', 'data', null, { tipo: 'date' });
+    campoConEtichetta(corpo, r, 'Cantiere', 'cantiere', L.testata);
+    campoConEtichetta(corpo, r, 'Via e paese', 'via', L.testata);
+    campoConEtichetta(corpo, r, 'Compilatore', 'compilatore', L.testata);
+
+    sezione(corpo, 'Descrizione lavorazione');
+    corpo.appendChild(casellaMod(r, 'descrizione', null, { area: true, etichetta: 'Descrizione lavorazione' }));
+    var av = el('p', 'mod-avviso', 'Troppo lunga: nel modulo ci stanno ' + M.righeDescrizione + ' righe.');
+    av.id = 'mod-avviso-descrizione';
+    av.hidden = true;
+    corpo.appendChild(av);
+
+    sezione(corpo, 'Ore manodopera');
+    righeMod(corpo, r, 'manodopera', [
+      { titolo: 'Nr. ore', campo: 'ore', limite: L.manodopera.ore, numero: true },
+      { titolo: 'Nome (sigla)', campo: 'nome', limite: L.manodopera.nome },
+      { titolo: 'Note', campo: 'note', limite: L.manodopera.note }
+    ], '62px 1fr 1.5fr');
+
+    sezione(corpo, 'Ore attrezzatura senza operatore');
+    M.attrezzature.forEach(function (nome, k) {
+      var v = el('div', 'mod-voce');
+      v.appendChild(el('span', null, nome));
+      v.appendChild(casellaMod(r, 'attrezzature.' + k, L.ore, { numero: true, etichetta: 'Ore ' + nome }));
+      corpo.appendChild(v);
+    });
+
+    sezione(corpo, 'Ore mezzi con operatore');
+    M.mezzi.forEach(function (nome, k) {
+      var v = el('div', 'mod-voce');
+      v.appendChild(el('span', null, nome));
+      v.appendChild(casellaMod(r, 'mezzi.' + k + '.ore', L.ore, { numero: true, etichetta: 'Ore ' + nome }));
+      corpo.appendChild(v);
+      var n = el('div', 'mod-campo mod-nota');
+      var l = el('label', null, 'Note ' + nome);
+      var i = casellaMod(r, 'mezzi.' + k + '.note', L.mezzoNote, { etichetta: 'Note ' + nome });
+      i.id = 'mod-mezzi-' + k + '-note';
+      l.htmlFor = i.id;
+      n.appendChild(l);
+      n.appendChild(i);
+      corpo.appendChild(n);
+    });
+
+    sezione(corpo, 'Uso carotatrice');
+    righeMod(corpo, r, 'carotatrice', [
+      { titolo: 'Diametro cm', campo: 'diametro', limite: L.carotatrice.diametro, numero: true },
+      { titolo: 'Spessore muro cm', campo: 'spessore', limite: L.carotatrice.spessore, numero: true },
+      { titolo: 'Nr. fori', campo: 'fori', limite: L.carotatrice.fori, numero: true },
+      { titolo: 'Posizione', campo: 'posizione', limite: L.carotatrice.posizione }
+    ], '1fr 1fr 0.8fr 1.6fr');
+
+    sezione(corpo, 'Materiale preso da magazzino');
+    righeMod(corpo, r, 'magazzino', [
+      { titolo: 'Descrizione', campo: 'descrizione', limite: L.magazzino.descrizione },
+      { titolo: 'U.M.', campo: 'um', limite: L.magazzino.um },
+      { titolo: 'Q.tà', campo: 'qta', limite: L.magazzino.qta, numero: true }
+    ], '1fr 58px 66px');
+
+    sezione(corpo, 'Materiale preso da fornitore con bolla (DDT)');
+    righeMod(corpo, r, 'ddt', [
+      { titolo: 'Fornitore', campo: 'fornitore', limite: L.ddt.fornitore },
+      { titolo: 'Data e numero DDT', campo: 'datanumero', limite: L.ddt.datanumero }
+    ], '1fr 1fr');
+
+    sezione(corpo, 'Discarica');
+    righeMod(corpo, r, 'discarica', [
+      { titolo: 'Tipologia rifiuto', campo: 'tipo', limite: L.discarica.tipo },
+      { titolo: 'Portato a', campo: 'portato', limite: L.discarica.portato },
+      { titolo: 'Q.li', campo: 'qli', limite: L.discarica.qli, numero: true }
+    ], '1fr 1fr 62px');
+
+    sezione(corpo, 'Firme');
+    var f = el('div', 'mod-firme');
+    [['compilatore', 'Firma compilatore'], ['cliente', 'Firma cliente']].forEach(function (x) {
+      var b = el('button', 'mod-firma');
+      b.type = 'button';
+      b.dataset.azione = 'firma';
+      b.dataset.chi = x[0];
+      b.id = 'mod-firma-' + x[0];
+      f.appendChild(b);
+    });
+    corpo.appendChild(f);
+    mostraFirme();
+    mostraRigheMagazzino();
+    controllaDescrizione();
+  }
+
+  function mostraFirme() {
+    var r = stato.rapportino && stato.rapportino.r;
+    if (!r) return;
+    ['compilatore', 'cliente'].forEach(function (chi) {
+      var b = $('mod-firma-' + chi), png = r.firme[chi];
+      b.classList.toggle('fatta', !!png);
+      b.replaceChildren();
+      if (png) { var img = el('img'); img.src = png; img.alt = 'Firma'; b.appendChild(img); }
+      b.appendChild(el('span', null, chi === 'compilatore' ? 'Firma compilatore' : 'Firma cliente'));
+    });
+  }
+
+  // Materiale da magazzino: si vedono le righe scritte più una vuota (fino alle 28 del foglio).
+  function mostraRigheMagazzino() {
+    var r = stato.rapportino && stato.rapportino.r;
+    if (!r) return;
+    var ultima = -1;
+    r.campi.magazzino.forEach(function (x, k) { if (x.descrizione || x.um || x.qta) ultima = k; });
+    var fino = Math.max(2, Math.min(M.righe.magazzino - 1, ultima + 1));
+    document.querySelectorAll('#modulo-corpo [data-riga^="magazzino."]').forEach(function (d) {
+      d.hidden = Number(d.dataset.riga.split('.')[1]) > fino;
+    });
+  }
+
+  function controllaDescrizione() {
+    var r = stato.rapportino && stato.rapportino.r;
+    if (!r) return;
+    var troppe = Logica.righeDescrizione(r.campi.descrizione).troppe;
+    $('mod-avviso-descrizione').hidden = !troppe;
+    var t = document.querySelector('#modulo-corpo [data-campo="descrizione"]');
+    t.classList.toggle('troppo', troppe);
+    t.style.height = 'auto';
+    t.style.height = Math.max(120, t.scrollHeight + 4) + 'px';
+  }
+
+  function statoModulo(testo, colore) {
+    var p = $('modulo-stato');
+    p.textContent = testo || '';
+    p.classList.toggle('ambra', colore === 'ambra');
+    p.classList.toggle('verde', colore === 'verde');
+  }
+
+  function statoModuloDaRapportino(r) {
+    if (r.stato === 'inviato') statoModulo('PDF su Drive' + (r.nomeFile ? ': ' + r.nomeFile : '') + '.', 'verde');
+    else if (r.stato === 'in-attesa') statoModulo('PDF in attesa' + (r.errore ? ' (' + r.errore + ')' : '') + ': parte da solo quando c\'è rete.', 'ambra');
+    else statoModulo('');
+  }
+
+  function apriRapportino(r) {
+    var nuovo = !r;
+    r = r ? JSON.parse(JSON.stringify(r)) : Logica.nuovoRapportino();
+    stato.rapportino = { r: r, nuovo: nuovo, timer: 0, scarta: false };
+    costruisciModulo(r);
+    statoModuloDaRapportino(r);
+    $('btn-pdf').disabled = false;
+    $('modulo').hidden = false;
+    $('modulo-corpo').scrollTop = 0;
+    apriLivello(chiudiRapportino);
+  }
+
+  // Salvataggio poco dopo l'ultima modifica (e subito all'uscita). Un rapportino nuovo mai toccato non si tiene.
+  function salvaModuloPresto() {
+    var s = stato.rapportino;
+    if (!s) return;
+    clearTimeout(s.timer);
+    s.timer = setTimeout(salvaModuloOra, 500);
+  }
+
+  function salvaModuloOra() {
+    var s = stato.rapportino;
+    if (!s || s.scarta) return;
+    clearTimeout(s.timer);
+    s.timer = 0;
+    s.nuovo = false;
+    s.r.modificato = Date.now();
+    // Cambiato dopo l'invio: il PDF su Drive non è più quello giusto, va rifatto.
+    if (s.r.stato === 'inviato') { s.r.stato = 'bozza'; statoModuloDaRapportino(s.r); }
+    return salvaRapportino(JSON.parse(JSON.stringify(s.r)));
+  }
+
+  function chiudiRapportino() {
+    var s = stato.rapportino;
+    if (!s) return;
+    if (s.timer && !s.scarta) salvaModuloOra();
+    stato.rapportino = null;
+    $('modulo').hidden = true;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+
+  $('modulo-corpo').addEventListener('input', function (e) {
+    var s = stato.rapportino, p = e.target.dataset && e.target.dataset.campo;
+    if (!s || !p) return;
+    scriviPercorso(s.r.campi, p, e.target.value);
+    // Un avviso di prima («Manca il cantiere»…) sparisce appena si riprende a scrivere.
+    if (s.r.stato !== 'in-attesa' && $('modulo-stato').classList.contains('ambra')) statoModuloDaRapportino(s.r);
+    if (p === 'descrizione') controllaDescrizione();
+    if (p.indexOf('magazzino.') === 0) mostraRigheMagazzino();
+    salvaModuloPresto();
+  });
+
+  // -- creare il PDF (subito, o appena torna la rete)
+
+  var inInvio = {}; // id dei rapportini che stanno partendo adesso
+
+  function base64Png(dataUrl) { return String(dataUrl || '').split(',')[1] || ''; }
+
+  function inviaRapportino(id) {
+    var r = trova(stato.rapportini, id);
+    if (!r || inInvio[id]) return Promise.resolve(false);
+    if (!copia.indirizzo) {
+      aggiornaRapportino(id, { errore: 'manca l\'indirizzo dello script' });
+      return Promise.resolve(false);
+    }
+    inInvio[id] = true;
+    var partenza = r.modificato;
+    var corpo = JSON.stringify({
+      app: 'note', tipo: 'rapportino', id: r.id, nomeFile: Logica.nomeFileRapportino(r),
+      campi: Logica.campiPerModello(r),
+      firme: { compilatore: base64Png(r.firme.compilatore), cliente: base64Png(r.firme.cliente) }
+    });
+    var controllo = new AbortController();
+    var timer = setTimeout(function () { controllo.abort(); }, ATTESA_INVIO);
+    return fetch(copia.indirizzo, {
+      method: 'POST', redirect: 'follow', signal: controllo.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: corpo
+    }).then(function (risp) {
+      if (!risp.ok) throw new Error('Google ha risposto con l\'errore ' + risp.status);
+      return risp.json().catch(function () { throw new Error('lo script non ha risposto come previsto'); });
+    }).then(function (j) {
+      if (!j || !j.ok) throw new Error((j && j.errore) || 'lo script ha rifiutato il rapportino');
+      var adesso = trova(stato.rapportini, id);
+      var cambiato = adesso && adesso.modificato > partenza; // modificato mentre partiva: va rifatto
+      aggiornaRapportino(id, { stato: cambiato ? 'bozza' : 'inviato', inviato: Date.now(), nomeFile: j.nome || '', url: j.url || '', errore: '' });
+      return true;
+    }).catch(function (e) {
+      var msg = e && e.name === 'AbortError' ? 'Google non ha risposto in tempo' :
+        (e && e.message === 'Failed to fetch' ? 'niente rete' : String(e && e.message || e));
+      aggiornaRapportino(id, { errore: msg });
+      return false;
+    }).then(function (ok) {
+      clearTimeout(timer);
+      delete inInvio[id];
+      if (stato.rapportino && stato.rapportino.r.id === id) {
+        $('btn-pdf').disabled = false;
+        statoModuloDaRapportino(trova(stato.rapportini, id) || stato.rapportino.r);
+      }
+      return ok;
+    });
+  }
+
+  // I rapportini in attesa partono uno alla volta (all'apertura, tornando sull'app, quando torna la rete).
+  var invioInCorso = false;
+  function inviaRapportiniInAttesa() {
+    if (invioInCorso || !copia.indirizzo || navigator.onLine === false) return;
+    var attesa = stato.rapportini.filter(function (r) { return r.stato === 'in-attesa' && !inInvio[r.id]; });
+    if (!attesa.length) return;
+    invioInCorso = true;
+    attesa.reduce(function (catena, r) { return catena.then(function () { return inviaRapportino(r.id); }); }, Promise.resolve())
+      .then(function () { invioInCorso = false; });
+  }
+  window.addEventListener('online', function () { setTimeout(inviaRapportiniInAttesa, 2000); });
+
+  // -- firma col dito
+
+  var telaFirma = $('firma-tela');
+  var firma = null; // { chi, tratti, corrente, l, h }
+
+  function apriFirma(chi) {
+    if (!stato.rapportino) return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    firma = { chi: chi, tratti: [], corrente: null };
+    $('firma-titolo').textContent = chi === 'compilatore' ? 'Firma del compilatore' : 'Firma del cliente';
+    $('firma-foglio').hidden = false;
+    apriLivello(function () { $('firma-foglio').hidden = true; firma = null; });
+    preparaTelaFirma();
+  }
+
+  function preparaTelaFirma() {
+    if (!firma) return;
+    var area = $('firma-area'), w = area.clientWidth, h = area.clientHeight, dpr = window.devicePixelRatio || 1;
+    if (!w || !h) return;
+    telaFirma.width = Math.round(w * dpr);
+    telaFirma.height = Math.round(h * dpr);
+    telaFirma.style.width = w + 'px';
+    telaFirma.style.height = h + 'px';
+    firma.l = w;
+    firma.h = h;
+    disegnaFirma();
+  }
+
+  function disegnaFirma() {
+    var ctx = telaFirma.getContext('2d'), dpr = window.devicePixelRatio || 1;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, telaFirma.width, telaFirma.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!firma) return;
+    Tela.disegnaTratti(ctx, firma.tratti, 0);
+    if (firma.corrente) Tela.disegnaTratto(ctx, firma.corrente, 0);
+  }
+
+  function puntoFirma(e) {
+    var q = telaFirma.getBoundingClientRect();
+    return [Math.round((e.clientX - q.left) * 10) / 10, Math.round((e.clientY - q.top) * 10) / 10];
+  }
+  telaFirma.addEventListener('pointerdown', function (e) {
+    if (!firma || firma.corrente) return;
+    e.preventDefault();
+    telaFirma.setPointerCapture(e.pointerId);
+    firma.corrente = { colore: '#1A1A1A', spessore: 3, gomma: false, punti: [puntoFirma(e)], dito: e.pointerId };
+    disegnaFirma();
+  });
+  telaFirma.addEventListener('pointermove', function (e) {
+    if (!firma || !firma.corrente || e.pointerId !== firma.corrente.dito) return;
+    (e.getCoalescedEvents ? e.getCoalescedEvents() : [e]).forEach(function (ev) { firma.corrente.punti.push(puntoFirma(ev)); });
+    disegnaFirma();
+  });
+  function fineFirma(e) {
+    if (!firma || !firma.corrente || e.pointerId !== firma.corrente.dito) return;
+    firma.tratti.push(firma.corrente);
+    firma.corrente = null;
+    disegnaFirma();
+  }
+  telaFirma.addEventListener('pointerup', fineFirma);
+  telaFirma.addEventListener('pointercancel', fineFirma);
+  if (window.ResizeObserver) new ResizeObserver(function () { if (firma) preparaTelaFirma(); }).observe($('firma-area'));
+
+  // La firma ritagliata attorno al tratto (con un po' di margine), nera su trasparente.
+  function immagineFirma(tratti) {
+    var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    tratti.forEach(function (t) { t.punti.forEach(function (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }); });
+    if (x0 === Infinity) return '';
+    var m = 8, scala = 2;
+    x0 -= m; y0 -= m; x1 += m; y1 += m;
+    var c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round((x1 - x0) * scala));
+    c.height = Math.max(1, Math.round((y1 - y0) * scala));
+    var ctx = c.getContext('2d');
+    ctx.scale(scala, scala);
+    ctx.translate(-x0, 0);
+    Tela.disegnaTratti(ctx, tratti, y0);
+    return c.toDataURL('image/png');
   }
 
   // ---- 8. Ricerca ------------------------------------------------------------
@@ -1085,7 +1546,7 @@
 
   // ---- 9b. Schede e swipe ----------------------------------------------------
 
-  var SCHEDE = ['lunghe', 'rapide']; // nell'ordine della barra in alto
+  var SCHEDE = ['lunghe', 'rapide', 'economie']; // nell'ordine della barra in alto
 
   // verso: da dove entra la scheda nuova (per il piccolo scorrimento), o niente.
   function vaiAllaScheda(tab, verso) {
@@ -1126,7 +1587,8 @@
     tab: function (b) { vaiAllaScheda(b.dataset.tab); },
 
     nuova: function () {
-      if (stato.tab === 'lunghe') apriEditor(null);
+      if (stato.tab === 'economie') apriRapportino(null);
+      else if (stato.tab === 'lunghe') apriEditor(null);
       else apriScheda(null);
     },
 
@@ -1218,6 +1680,54 @@
     'editor-cartella': function () {
       if (!stato.editor) return;
       apriMenu('Cartella', vociCartelle(stato.editor.cartella, impostaCartellaEditor));
+    },
+
+    // -- rapportini in economia
+    'apri-rapportino': function (b) {
+      if (Date.now() - stato.ultimoMenuTenuto < 700) return;
+      var r = trova(stato.rapportini, b.dataset.id);
+      if (r) apriRapportino(r);
+    },
+
+    'crea-pdf': function () {
+      var s = stato.rapportino;
+      if (!s) return;
+      var problemi = Logica.problemiRapportino(s.r);
+      if (problemi.length) { statoModulo(problemi.join(' '), 'ambra'); return; }
+      if (!copia.indirizzo) { statoModulo('Prima serve l\'indirizzo dello script: ingranaggio → Copia su Google Drive.', 'ambra'); return; }
+      salvaModuloOra();
+      aggiornaRapportino(s.r.id, { stato: 'in-attesa', errore: '' });
+      $('btn-pdf').disabled = true;
+      statoModulo('Creazione del PDF su Drive…');
+      inviaRapportino(s.r.id);
+    },
+
+    'elimina-rapportino': function () {
+      var s = stato.rapportino;
+      if (!s) return;
+      chiedi({ testo: 'Eliminare il rapportino dal telefono? Il PDF su Drive resta.' }, function () {
+        s.scarta = true;
+        clearTimeout(s.timer);
+        eliminaRapportino(s.r.id);
+        return 2; // la domanda e il modulo
+      });
+    },
+
+    firma: function (b) { apriFirma(b.dataset.chi); },
+
+    'firma-cancella': function () {
+      if (!firma) return;
+      firma.tratti = [];
+      disegnaFirma();
+    },
+
+    'firma-salva': function () {
+      var s = stato.rapportino;
+      if (!firma || !s) return;
+      s.r.firme[firma.chi] = immagineFirma(firma.tratti); // vuota = firma tolta
+      mostraFirme();
+      salvaModuloOra();
+      chiudiLivelli(1);
     },
 
     // -- impostazioni e copia
@@ -1358,10 +1868,14 @@
   document.addEventListener('contextmenu', function (e) {
     var box = e.target.closest('.box');
     var voce = e.target.closest('.cassetto-voce[data-cartella]');
-    if (!box && !voce) return;
+    var rap = e.target.closest('.rap');
+    if (!box && !voce && !rap) return;
     e.preventDefault();
     stato.ultimoMenuTenuto = Date.now();
-    if (box) {
+    if (rap) {
+      var rr = trova(stato.rapportini, rap.dataset.id);
+      if (rr) menuRapportino(rr);
+    } else if (box) {
       var n = trova(stato.lunghe, box.dataset.id);
       if (n) menuNota(n);
     } else {
@@ -1400,7 +1914,7 @@
 
   // Tornando all'app (dopo ore o giorni in sottofondo) si controlla se è ora della copia.
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') copiaQuandoLibero(8000);
+    if (document.visibilityState === 'visible') { copiaQuandoLibero(8000); setTimeout(inviaRapportiniInAttesa, 3000); }
   });
 
   $('scheda-testo').addEventListener('input', function () {
@@ -1460,10 +1974,12 @@
     // Una pagina ricaricata con un livello aperto riparte pulita.
     if (history.state && history.state.livello) history.replaceState(null, '');
     disegnaTab();
-    Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle')]).then(function (r) {
+    Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle'), Archivio.tutte('rapportini')]).then(function (r) {
       stato.rapide = r[0] || [];
       stato.lunghe = r[1] || [];
       stato.cartelle = r[2] || [];
+      stato.rapportini = r[3] || [];
+      setTimeout(inviaRapportiniInAttesa, 6000); // PDF rimasti indietro senza rete
       disegna();
     }).catch(function (e) {
       console.error(e);

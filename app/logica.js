@@ -311,6 +311,7 @@
       rapide: dati.rapide || [],
       lunghe: dati.lunghe || [],
       cartelle: dati.cartelle || [],
+      rapportini: dati.rapportini || [],
       foto: dati.foto || []     // [{ id, tipo, dati (base64) }]
     };
   }
@@ -331,6 +332,7 @@
         rapide: d.rapide.filter(buono),
         lunghe: d.lunghe.filter(buono),
         cartelle: (d.cartelle || []).filter(buono),
+        rapportini: (d.rapportini || []).filter(function (r) { return buono(r) && r.campi && typeof r.campi === 'object'; }),
         foto: (d.foto || []).filter(function (f) { return buono(f) && typeof f.dati === 'string'; })
       }
     };
@@ -354,7 +356,168 @@
     return /^https:\/\/script\.google\.com\/(a\/[^/]+\/)?macros\/s\/[\w-]+\/exec$/.test(pulisci(s));
   }
 
+  // ---- Rapportino in economia ------------------------------------------------
+  // La struttura del modulo MOD. 08-9 (righe fisse come sul foglio). La usano l'app, lo strumento che prepara
+  // il modello (prove/prepara-modello.js) e i controlli: così le tre cose restano uguali.
+  // "limiti" = quanti caratteri stanno in una casella del PDF senza andare a capo (stimati con larghezza abbondante).
+
+  var MODULO_ECONOMIA = {
+    attrezzature: [
+      'Escavatore 8 q.li', 'Escavatore 15 q.li', 'Escavatore 30 q.li', 'Escavatore 50 q.li', 'Martellone escavatore', 'Pinza escavatore',
+      'Minipala', 'Merlo', 'Motobarella', 'Demolitore', 'Officina', 'Mini Gru cingolata',
+      'Furgone', 'Generatore piccolo', 'Generatore grande', 'Motosega / taglia asfalto', 'Gru di cantiere'
+    ],
+    mezzi: ['Camion IVECO', 'Camion ASTRA', 'Gru camion'],
+    righe: { manodopera: 4, carotatrice: 4, magazzino: 28, ddt: 2, discarica: 2 },
+    righeDescrizione: 11,
+    larghezzaDescrizione: 85,
+    limiti: {
+      testata: 45,
+      manodopera: { ore: 6, nome: 10, note: 21 },
+      ore: 5,
+      mezzoNote: 45,
+      carotatrice: { diametro: 12, spessore: 12, fori: 12, posizione: 27 },
+      magazzino: { descrizione: 29, um: 5, qta: 5 },
+      ddt: { fornitore: 21, datanumero: 21 },
+      discarica: { tipo: 34, portato: 41, qli: 11 }
+    }
+  };
+
+  var due = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  // Tutti i segnaposto del modello, nell'ordine del foglio.
+  MODULO_ECONOMIA.segnaposto = (function () {
+    var p = ['data', 'cant', 'via', 'comp'], i;
+    for (i = 1; i <= 11; i++) p.push('d' + due(i));
+    for (i = 1; i <= 4; i++) p.push('m' + i + 'o', 'm' + i + 'n', 'm' + i + 'x');
+    for (i = 1; i <= 17; i++) p.push('a' + due(i));
+    for (i = 1; i <= 3; i++) p.push('z' + i + 'o', 'z' + i + 'x');
+    for (i = 1; i <= 4; i++) p.push('c' + i + 'a', 'c' + i + 'b', 'c' + i + 'c', 'c' + i + 'd');
+    for (i = 1; i <= 28; i++) p.push('g' + due(i) + 'd', 'g' + due(i) + 'u', 'g' + due(i) + 'q');
+    p.push('f1f', 'f1d', 'f2f', 'f2d');
+    for (i = 1; i <= 2; i++) p.push('r' + i + 't', 'r' + i + 'p', 'r' + i + 'q');
+    p.push('firmaC', 'firmaK');
+    return p;
+  })();
+
+  function righeVuote(n, campi) {
+    var a = [];
+    for (var i = 0; i < n; i++) { var o = {}; campi.forEach(function (c) { o[c] = ''; }); a.push(o); }
+    return a;
+  }
+
+  // Un rapportino nuovo: tutto vuoto, solo la data di oggi.
+  function nuovoRapportino(ora) {
+    var t = ora || Date.now(), d = new Date(t);
+    return {
+      id: nuovoId(), creato: t, modificato: t, stato: 'bozza', inviato: 0, nomeFile: '', errore: '',
+      campi: {
+        data: d.getFullYear() + '-' + due(d.getMonth() + 1) + '-' + due(d.getDate()),
+        cantiere: '', via: '', compilatore: '', descrizione: '',
+        manodopera: righeVuote(4, ['ore', 'nome', 'note']),
+        attrezzature: MODULO_ECONOMIA.attrezzature.map(function () { return ''; }),
+        mezzi: righeVuote(3, ['ore', 'note']),
+        carotatrice: righeVuote(4, ['diametro', 'spessore', 'fori', 'posizione']),
+        magazzino: righeVuote(28, ['descrizione', 'um', 'qta']),
+        ddt: righeVuote(2, ['fornitore', 'datanumero']),
+        discarica: righeVuote(2, ['tipo', 'portato', 'qli'])
+      },
+      firme: { compilatore: '', cliente: '' }
+    };
+  }
+
+  // La descrizione divisa nelle 11 righe a puntini del foglio: a capo fra le parole, come sul foglio.
+  function righeDescrizione(testo, larghezza, quante) {
+    larghezza = larghezza || MODULO_ECONOMIA.larghezzaDescrizione;
+    quante = quante || MODULO_ECONOMIA.righeDescrizione;
+    var righe = [];
+    String(testo || '').replace(/\r/g, '').split('\n').forEach(function (par) {
+      var parole = par.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+      if (!parole.length) { righe.push(''); return; }
+      var riga = '';
+      parole.forEach(function (w) {
+        while (w.length > larghezza) { // parola più lunga della riga: si spezza
+          if (riga) { righe.push(riga); riga = ''; }
+          righe.push(w.slice(0, larghezza));
+          w = w.slice(larghezza);
+        }
+        if (!riga) riga = w;
+        else if ((riga + ' ' + w).length <= larghezza) riga += ' ' + w;
+        else { righe.push(riga); riga = w; }
+      });
+      if (riga) righe.push(riga);
+    });
+    while (righe.length && righe[righe.length - 1] === '') righe.pop(); // righe vuote in fondo non contano
+    return { righe: righe, troppe: righe.length > quante };
+  }
+
+  function dataFoglio(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+  }
+
+  // Il nome del PDF: "2026-12-13 – Hotel Rosat.pdf" (senza i caratteri che Drive o Windows non vogliono).
+  function nomeFileRapportino(r) {
+    var c = r.campi;
+    var cant = String(c.cantiere || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Senza cantiere';
+    return (c.data || 'senza data') + ' – ' + cant + '.pdf';
+  }
+
+  // Cosa impedisce di creare il PDF (scritto per Mirko); vuoto se va tutto bene.
+  function problemiRapportino(r) {
+    var p = [], c = r.campi, L = MODULO_ECONOMIA.limiti;
+    if (!c.data) p.push('Manca la data.');
+    if (!String(c.cantiere || '').trim()) p.push('Manca il cantiere.');
+    if (righeDescrizione(c.descrizione).troppe) p.push('La descrizione è troppo lunga per le 11 righe del modulo.');
+    var lungo = function (v, n) { return String(v || '').length > n; };
+    if ([c.cantiere, c.via, c.compilatore].some(function (v) { return lungo(v, L.testata); })) p.push('Cantiere, via o compilatore troppo lunghi.');
+    return p;
+  }
+
+  // Dal rapportino ai valori dei segnaposto del modello (le firme a parte: sono immagini).
+  function campiPerModello(r) {
+    var c = r.campi, v = {}, i;
+    var t = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); };
+    v.data = dataFoglio(c.data); v.cant = t(c.cantiere); v.via = t(c.via); v.comp = t(c.compilatore);
+    var dr = righeDescrizione(c.descrizione).righe;
+    for (i = 1; i <= 11; i++) v['d' + due(i)] = dr[i - 1] || '';
+    c.manodopera.forEach(function (m, k) { v['m' + (k + 1) + 'o'] = t(m.ore); v['m' + (k + 1) + 'n'] = t(m.nome); v['m' + (k + 1) + 'x'] = t(m.note); });
+    c.attrezzature.forEach(function (o, k) { v['a' + due(k + 1)] = t(o); });
+    c.mezzi.forEach(function (m, k) { v['z' + (k + 1) + 'o'] = t(m.ore); v['z' + (k + 1) + 'x'] = t(m.note); });
+    c.carotatrice.forEach(function (x, k) { var n = 'c' + (k + 1); v[n + 'a'] = t(x.diametro); v[n + 'b'] = t(x.spessore); v[n + 'c'] = t(x.fori); v[n + 'd'] = t(x.posizione); });
+    c.magazzino.forEach(function (x, k) { var n = 'g' + due(k + 1); v[n + 'd'] = t(x.descrizione); v[n + 'u'] = t(x.um); v[n + 'q'] = t(x.qta); });
+    c.ddt.forEach(function (x, k) { v['f' + (k + 1) + 'f'] = t(x.fornitore); v['f' + (k + 1) + 'd'] = t(x.datanumero); });
+    c.discarica.forEach(function (x, k) { var n = 'r' + (k + 1); v[n + 't'] = t(x.tipo); v[n + 'p'] = t(x.portato); v[n + 'q'] = t(x.qli); });
+    return v;
+  }
+
+  // Dati finti al limite di ogni casella (parole in maiuscolo, le più larghe), per provare il modello.
+  MODULO_ECONOMIA.esempio = function () {
+    var testo = function (n) { return 'PROVA TESTO LUNGO PER CASELLA PIENA MASSIMA LARGHEZZA DI PROVA '.repeat(4).slice(0, n).trim(); };
+    var r = nuovoRapportino(new Date(2026, 11, 13).getTime()), c = r.campi, L = MODULO_ECONOMIA.limiti;
+    c.cantiere = testo(L.testata); c.via = testo(L.testata); c.compilatore = testo(L.testata);
+    c.descrizione = 'Demolizione cordolo in calcestruzzo lato nord con martello demolitore, carico macerie su camion e trasporto in discarica autorizzata, pulizia area. '.repeat(6);
+    c.descrizione = righeDescrizione(c.descrizione).righe.slice(0, 11).join(' ');
+    c.manodopera.forEach(function (m) { m.ore = '10,5'; m.nome = testo(L.manodopera.nome); m.note = testo(L.manodopera.note); });
+    c.attrezzature = c.attrezzature.map(function () { return '10,5'; });
+    c.mezzi.forEach(function (m) { m.ore = '10,5'; m.note = testo(L.mezzoNote); });
+    c.carotatrice.forEach(function (x) { x.diametro = '12,5'; x.spessore = '40'; x.fori = '12'; x.posizione = testo(L.carotatrice.posizione); });
+    c.magazzino.forEach(function (x) { x.descrizione = testo(L.magazzino.descrizione); x.um = 'MC'; x.qta = '125,5'; });
+    c.ddt.forEach(function (x) { x.fornitore = testo(L.ddt.fornitore); x.datanumero = '13/12/2026 N.12345'; });
+    c.discarica.forEach(function (x) { x.tipo = testo(L.discarica.tipo); x.portato = testo(L.discarica.portato); x.qli = '125,5'; });
+    var v = campiPerModello(r);
+    v.firmaC = '(firma)'; v.firmaK = '(firma)';
+    return v;
+  };
+
   var Logica = {
+    MODULO_ECONOMIA: MODULO_ECONOMIA,
+    nuovoRapportino: nuovoRapportino,
+    righeDescrizione: righeDescrizione,
+    dataFoglio: dataFoglio,
+    nomeFileRapportino: nomeFileRapportino,
+    problemiRapportino: problemiRapportino,
+    campiPerModello: campiPerModello,
     preparaCopia: preparaCopia,
     leggiCopia: leggiCopia,
     serveCopia: serveCopia,

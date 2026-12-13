@@ -4,11 +4,11 @@
   'use strict';
 
   var NOME_DB = 'note';
-  // 2 = aggiunto il deposito delle foto (le note già scritte restano dove sono).
-  var VERSIONE_DB = 2;
+  // 2 = aggiunto il deposito delle foto; 3 = i rapportini in economia (le note già scritte restano dove sono).
+  var VERSIONE_DB = 3;
   // Depositi creati già adesso, anche se note lunghe e cartelle arrivano con la tappa 2:
   // così non serve cambiare la struttura dell'archivio più avanti.
-  var DEPOSITI = ['rapide', 'lunghe', 'cartelle', 'impostazioni', 'foto'];
+  var DEPOSITI = ['rapide', 'lunghe', 'cartelle', 'impostazioni', 'foto', 'rapportini'];
 
   var aperto = null;
 
@@ -59,7 +59,7 @@
     // tutto in un'unica operazione: se qualcosa va storto non cambia niente.
     // contenuto = { rapide, lunghe, cartelle, foto } con le foto già pronte ({ id, immagine: Blob }).
     ripristina: function (contenuto) {
-      var nomi = ['rapide', 'lunghe', 'cartelle', 'foto'];
+      var nomi = ['rapide', 'lunghe', 'cartelle', 'foto', 'rapportini'];
       return apri().then(function (db) {
         return new Promise(function (ok, ko) {
           var tx = db.transaction(nomi, 'readwrite');

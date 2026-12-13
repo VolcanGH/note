@@ -19,7 +19,10 @@ Piano e decisioni: `Piano.md`.
 | `app/sw.js` | Fa aprire l'app senza rete (tiene i file in cache) |
 | `app/versione.js` | Numero di versione: **va alzato a ogni pubblicazione**, altrimenti i telefoni tengono i file vecchi |
 | `app/icons/icona.svg` | Il disegno dell'icona; i PNG a 192 e 512 px si ricavano da lì |
-| `drive/Codice.gs` | Lo script Google che riceve le copie e le salva nel Drive (da incollare su script.google.com) |
+| `drive/Codice.gs` | Lo script Google: salva le copie e le «Note leggibili», e crea i PDF dei rapportini (da incollare su script.google.com) |
+| `Rapportini-su-Drive.md` | Come mettere su Drive il modello del rapportino e provarlo |
+| `prove/prepara-modello.js` | Rifà `modelli/Modello rapportino economia.docx` dal Word dell'impresa (`node prove/prepara-modello.js`) |
+| `modelli/` | Il Word dell'impresa e il modello pronto: **solo sul PC**, esclusi dal repository |
 | `Copia-su-Drive.md` | Come pubblicare lo script e collegarlo al telefono, e come ripristinare |
 | `prove/prova-logica.js` | Prove della logica: `node prove/prova-logica.js` |
 | `prove/prova-script.js` | Prove dello script Google con un Drive finto: `node prove/prova-script.js` |
@@ -76,6 +79,15 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 - **Note leggibili**: a ogni copia lo script riscrive il Google Doc «Note leggibili» nella cartella delle copie (note lunghe con grassetto, disegni e foto; note rapide con ☐/☑). Se non riesce, la copia è salvata lo stesso e le Impostazioni mostrano l'avviso.
 - **Ripristina**: si sceglie il file (anche da Drive); sostituisce tutte le note del telefono in un colpo solo, e se qualcosa va storto non cambia niente. Un file di un'altra app viene rifiutato.
 - L'indirizzo dello script **non va mai nel codice** (il repository è pubblico): sta solo nelle impostazioni del telefono.
+
+## Rapportini in economia
+
+- Terza scheda (cartellina): l'elenco dei rapportini, il più recente in alto. A destra lo stato: matita = bozza, nuvoletta = PDF in attesa della rete, spunta verde = PDF su Drive.
+- **+** → il modulo MOD. 08-9 intero in una pagina che scorre, sezioni nell'ordine del foglio, righe fisse come sul foglio (il magazzino mostra le righe scritte più una vuota, fino a 28). Campi tutti liberi, solo la data parte da oggi. Si salva da solo mentre si scrive.
+- Firme: si tocca il riquadro e si firma col dito; la firma viene ritagliata e messa sopra la sua linea nel PDF.
+- **Crea PDF** (in basso a destra): lo script copia il Documento Google «Modello rapportino economia», scrive i dati al posto dei segnaposto, mette le firme e salva `AAAA-MM-GG – Cantiere.pdf` nella cartella «Rapportini economia». Rimandando, il PDF vecchio va nel cestino.
+- Senza rete il rapportino resta «in attesa» e parte da solo quando la rete torna.
+- La struttura del modulo (voci, righe, segnaposto, caratteri che stanno in ogni casella) è in un posto solo: `Logica.MODULO_ECONOMIA` in `app/logica.js`, usata da app, modello e prove.
 
 ## Icona
 

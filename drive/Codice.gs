@@ -11,11 +11,16 @@ var DA_TENERE = 14;
 var NOME_LEGGIBILI = 'Note leggibili';
 var LARGHEZZA_IMMAGINI = 420; // punti: le foto e i disegni stanno dentro la pagina
 
-// L'app manda la copia qui (POST, testo JSON).
+// Rapportini in economia: il modello (Documento Google con i segnaposto {data}, {m1o}…) e la cartella dei PDF.
+var CARTELLA_RAPPORTINI = 'Rapportini economia';
+var NOME_MODELLO = 'Modello rapportino economia';
+
+// L'app manda qui la copia delle note, o un rapportino da trasformare in PDF (POST, testo JSON).
 function doPost(e) {
   try {
     var testo = e && e.postData ? e.postData.contents : '';
     var dati = JSON.parse(testo);
+    if (dati && dati.app === 'note' && dati.tipo === 'rapportino') return risposta(creaRapportino(dati));
     if (!dati || dati.app !== 'note' || !Array.isArray(dati.rapide) || !Array.isArray(dati.lunghe)) {
       return risposta({ ok: false, errore: 'Non è una copia delle note' });
     }
@@ -193,6 +198,102 @@ function blocchiDaHtml(html) {
 
 function decodifica(s) {
   return s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, '\'').replace(/&amp;/g, '&');
+}
+
+// ---- Rapportini in economia ----------------------------------------------------
+// Copia il modello, ci scrive i dati e le firme, salva il PDF nella cartella "Rapportini economia" e butta la copia.
+// Rimandando lo stesso rapportino (stesso id), il PDF di prima va nel cestino: resta solo l'ultimo.
+
+function creaRapportino(d) {
+  if (typeof d.id !== 'string' || !d.id || !d.campi || typeof d.campi !== 'object') return { ok: false, errore: 'Rapportino incompleto' };
+  var nome = String(d.nomeFile || 'Rapportino.pdf').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  if (!/\.pdf$/i.test(nome)) nome += '.pdf';
+  var modello = trovaModello();
+  if (!modello) return { ok: false, errore: 'Manca il modello: su Drive serve il Documento Google «' + NOME_MODELLO + '».' };
+  var cartella = trovaCartellaNome(CARTELLA_RAPPORTINI);
+  var copia = modello.makeCopy('(in preparazione) ' + nome, cartella);
+  try {
+    var doc = DocumentApp.openById(copia.getId());
+    var body = doc.getBody();
+    celleSenzaMargini(body);
+    Object.keys(d.campi).forEach(function (k) {
+      if (/^[a-zA-Z0-9]+$/.test(k)) sostituisci(body, k, String(d.campi[k] == null ? '' : d.campi[k]));
+    });
+    var f = d.firme || {};
+    firma(body, 'firmaC', f.compilatore);
+    firma(body, 'firmaK', f.cliente);
+    var resto, giri = 0; // segnaposto rimasti senza dato: spariscono
+    while ((resto = body.findText('\\{[a-zA-Z0-9]+\\}')) && giri++ < 500) cancella(resto);
+    doc.saveAndClose();
+    var pdf = copia.getAs('application/pdf').setName(nome);
+    var segno = 'rapportino ' + d.id;
+    var it = cartella.getFiles();
+    while (it.hasNext()) {
+      var vecchio = it.next();
+      if (vecchio.getDescription() === segno && !vecchio.isTrashed()) vecchio.setTrashed(true);
+    }
+    var file = cartella.createFile(pdf);
+    file.setDescription(segno);
+    return { ok: true, nome: nome, url: file.getUrl() };
+  } finally {
+    copia.setTrashed(true);
+  }
+}
+
+function trovaCartellaNome(nome) {
+  var trovate = DriveApp.getFoldersByName(nome);
+  return trovate.hasNext() ? trovate.next() : DriveApp.createFolder(nome);
+}
+
+// Il modello può stare ovunque nel Drive: si prende il più recente con quel nome.
+function trovaModello() {
+  var it = DriveApp.getFilesByName(NOME_MODELLO), migliore = null;
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.getMimeType() !== MimeType.GOOGLE_DOCS || f.isTrashed()) continue;
+    if (!migliore || f.getLastUpdated() > migliore.getLastUpdated()) migliore = f;
+  }
+  return migliore;
+}
+
+// Le caselle senza spazio sopra e sotto: le righe restano alte come sul foglio e la pagina 1 non sfora.
+function celleSenzaMargini(body) {
+  body.getTables().forEach(function (t) {
+    for (var r = 0; r < t.getNumRows(); r++) {
+      var riga = t.getRow(r);
+      for (var c = 0; c < riga.getNumCells(); c++) riga.getCell(c).setPaddingTop(0).setPaddingBottom(0);
+    }
+  });
+}
+
+// Toglie il testo trovato (lasciando il resto del paragrafo, per esempio i puntini della descrizione).
+function cancella(trovato) {
+  var t = trovato.getElement().asText();
+  t.deleteText(trovato.getStartOffset(), trovato.getEndOffsetInclusive());
+  return { testo: t, da: trovato.getStartOffset() };
+}
+
+// Mette il valore al posto del segnaposto, con il carattere che aveva il segnaposto.
+function sostituisci(body, nome, valore) {
+  var trovato, volte = 0;
+  while ((trovato = body.findText('\\{' + nome + '\\}')) && volte++ < 5) {
+    var dove = cancella(trovato);
+    if (valore) dove.testo.insertText(dove.da, valore);
+  }
+}
+
+// La firma (PNG in base64) al posto del suo segnaposto, alta circa 1,8 cm.
+function firma(body, nome, base64) {
+  var trovato = body.findText('\\{' + nome + '\\}');
+  if (!trovato) return;
+  var t = trovato.getElement().asText();
+  cancella(trovato);
+  if (!base64) return;
+  var img = t.getParent().asParagraph().appendInlineImage(Utilities.newBlob(Utilities.base64Decode(base64), 'image/png', nome + '.png'));
+  var w = img.getWidth(), h = img.getHeight(), alta = 50;
+  img.setHeight(alta);
+  img.setWidth(Math.round(w * alta / h));
+  if (img.getWidth() > 200) { img.setWidth(200); img.setHeight(Math.round(h * 200 / w)); }
 }
 
 // Da lanciare dall'editor (pulsante ▶ Esegui) la prima volta e dopo ogni aggiornamento dello script:

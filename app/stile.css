@@ -34,9 +34,9 @@ body.bloccato { overflow: hidden; }
 .barra {
   position: sticky; top: 0; z-index: 5;
   height: 64px; background: var(--fondo);
-  display: flex; align-items: center; justify-content: center; gap: 48px;
+  display: flex; align-items: center; justify-content: center; gap: 26px; /* tre schede fra il cassetto e lente + ingranaggio */
 }
-.tab { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; }
+.tab { width: 48px; height: 52px; display: flex; align-items: center; justify-content: center; }
 .tab svg { width: 32px; height: 32px; }
 .tab-pieno { fill: none; stroke: #8E8E8E; stroke-width: 2.2; }
 .tab-segno { fill: none; stroke: #8E8E8E; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -306,3 +306,45 @@ main { padding: 6px 0 110px; }
 .dialogo-campo:focus { border-color: var(--giallo); }
 .dialogo-pulsanti { display: flex; gap: 10px; }
 .dialogo-pulsanti button { flex: 1; height: 46px; border-radius: 23px; background: var(--carta); border: 1.5px solid #DADADA; font-size: 15.5px; font-weight: 600; }
+
+/* ---- Rapportini in economia ------------------------------------------ */
+:root { --verde: #2E7D4F; }
+.rap { background: var(--carta); border-radius: var(--raggio); margin: 0 14px 10px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rap-testi { flex: 1; min-width: 0; }
+.rap-testi b { display: block; font-size: 16px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rap-testi small { display: block; margin-top: 2px; font-size: 13.5px; color: #7A7A7A; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rap-stato { flex: none; width: 22px; height: 22px; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.rap-stato.bozza { stroke: var(--giallo-testo); }
+.rap-stato.in-attesa { stroke: var(--ambra); }
+.rap-stato.inviato { stroke: var(--verde); }
+
+/* Il modulo: le sezioni nello stesso ordine del foglio */
+.modulo-corpo { padding: 0 16px 24px; }
+.mod-sez { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #7A7A7A; margin: 22px 2px 8px; }
+.mod-sez:first-child { margin-top: 6px; }
+.mod-campo { margin-bottom: 9px; }
+.mod-campo label, .mod-intest span { display: block; font-size: 12.5px; color: #7A7A7A; margin: 0 2px 3px; }
+.mod-in { width: 100%; height: 42px; border: 1.5px solid #E2E2E2; border-radius: 11px; background: #fff; padding: 0 10px; font: inherit; font-size: 15px; color: var(--testo); outline: 0; min-width: 0; }
+.mod-in:focus { border-color: var(--giallo); }
+textarea.mod-in { height: auto; min-height: 120px; padding: 9px 10px; line-height: 1.4; resize: none; }
+.mod-in.troppo { border-color: var(--ambra); }
+.mod-avviso { font-size: 13px; color: var(--ambra); margin: 4px 2px 0; }
+.mod-riga, .mod-intest { display: grid; gap: 6px; margin-bottom: 6px; }
+.mod-intest { margin-bottom: 0; }
+.mod-voce { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; border-bottom: 1px solid var(--linea); font-size: 15px; }
+.mod-voce .mod-in { width: 72px; flex: none; text-align: center; }
+.mod-nota { margin: 6px 0 4px; }
+.mod-firme { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mod-firma { height: 96px; border: 1.5px dashed #CFCFCF; border-radius: 12px; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 13px; color: #8A8A8A; overflow: hidden; }
+.mod-firma img { max-width: 92%; max-height: 64px; }
+.mod-firma.fatta { border-style: solid; border-color: #E2E2E2; }
+.modulo-giu { gap: 10px; }
+.modulo-stato { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.35; color: #555; }
+.modulo-stato.ambra { color: var(--ambra); }
+.modulo-stato.verde { color: var(--verde); }
+
+/* Firma col dito */
+.firma-titolo { font-size: 16px; margin-right: 12px; }
+.firma-area { margin: 8px 14px; border: 1.5px dashed #D6D6D6; border-radius: 14px; }
+.firma-linea { position: absolute; left: 24px; right: 24px; bottom: 28%; border-bottom: 1.5px solid #C8C8C8; pointer-events: none; }

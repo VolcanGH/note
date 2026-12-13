@@ -5,6 +5,26 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
+// ---- Documento Google finto per il rapportino: paragrafi di testo dove cercare e sostituire ----
+function docRapportino(id, nome, righe) {
+  const par = righe.map(t => ({ testo: t, immagini: [] }));
+  const celle = [];
+  function trovaIn(re) { const r = new RegExp(re); for (const p of par) { const m = r.exec(p.testo); if (m) return { p, s: m.index, e: m.index + m[0].length - 1 }; } return null; }
+  const corpo = {
+    findText(re) {
+      const f = trovaIn(re); if (!f) return null;
+      const testo = {
+        deleteText(a, b) { f.p.testo = f.p.testo.slice(0, a) + f.p.testo.slice(b + 1); },
+        insertText(a, v) { f.p.testo = f.p.testo.slice(0, a) + v + f.p.testo.slice(a); },
+        getParent() { return { asParagraph: () => ({ appendInlineImage(b) { const img = { b, w: 600, h: 200, getWidth() { return this.w; }, getHeight() { return this.h; }, setWidth(v) { this.w = v; return this; }, setHeight(v) { this.h = v; return this; } }; f.p.immagini.push(img); return img; } }) }; }
+      };
+      return { getElement: () => ({ asText: () => testo }), getStartOffset: () => f.s, getEndOffsetInclusive: () => f.e };
+    },
+    getTables() { return [{ getNumRows: () => 2, getRow: () => ({ getNumCells: () => 3, getCell: () => { const c = { setPaddingTop(v) { c.su = v; celle.push(c); return c; }, setPaddingBottom(v) { c.giu = v; return c; } }; return c; } }) }]; }
+  };
+  return { id, nome, par, celle, chiuso: false, getBody: () => corpo, saveAndClose() { this.chiuso = true; } };
+}
+
 // ---- Google Docs finto: tiene un elenco di righe (testo, stile, grassetti, immagini) ----
 function nuovoDocumento(id, nome) {
   const righe = [];
@@ -41,14 +61,17 @@ function nuovoDocumento(id, nome) {
   return { id, nome, righe, chiuso: false, getBody: () => corpo, getId: () => id, saveAndClose() { this.chiuso = true; } };
 }
 
-function caricaScript() {
+function caricaScript(opz) {
+  opz = opz || {};
   const file = [];          // il contenuto della cartella finta
   const documenti = {};
   let cartelleCreate = 0;
   let orologio = 1000;
   let numero = 0;
   function nuovoFile(nome, tipo, id) {
-    const f = { id: id || 'f' + (++numero), nome, tipo, data: orologio++, cestino: false,
+    const f = { id: id || 'f' + (++numero), nome, tipo, data: orologio++, cestino: false, descrizione: '',
+      getDescription() { return this.descrizione; }, setDescription(d) { this.descrizione = d; return this; },
+      getUrl() { return 'https://drive.google.com/file/d/' + this.id; }, getLastUpdated() { return this.data; },
       getName() { return this.nome; }, getMimeType() { return this.tipo; }, getId() { return this.id; },
       isTrashed() { return this.cestino; }, getDateCreated() { return this.data; }, setTrashed(v) { this.cestino = v; },
       moveTo() { if (!file.includes(this)) file.push(this); return this; } };
@@ -56,17 +79,31 @@ function caricaScript() {
   }
   const iteratore = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
   const cartella = {
-    createFile(blob) { const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; file.push(f); return f; },
+    createFile(blob) { const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; f.contenuto = blob.contenuto; f.immagini = blob.immagini; file.push(f); return f; },
     getFiles() { return iteratore(file.filter(f => !f.cestino)); },
     getFilesByName(n) { return iteratore(file.filter(f => f.nome === n)); }
   };
   const sciolti = {}; // documenti appena creati, non ancora spostati nella cartella
+  const altrove = []; // file nel Drive fuori dalla cartella (il modello)
+  if (opz.modello) {
+    const m = nuovoFile('Modello rapportino economia', 'application/vnd.google-apps.document', 'modello');
+    m.makeCopy = function (nome, dove) {
+      const id = 'copia' + (++numero);
+      documenti[id] = docRapportino(id, nome, opz.modello);
+      const c = nuovoFile(nome, 'application/vnd.google-apps.document', id);
+      c.getAs = (tipo) => ({ tipo, contenuto: documenti[id].par.map(p => p.testo).join('\n'), immagini: [].concat(...documenti[id].par.map(p => p.immagini)), setName(n) { this.nome = n; return this; } });
+      file.push(c);
+      return c;
+    };
+    altrove.push(m);
+  }
   const contesto = {
     MimeType: { GOOGLE_DOCS: 'application/vnd.google-apps.document' },
     DriveApp: {
       getFoldersByName() { const c = cartelleCreate ? [cartella] : []; return iteratore(c); },
       createFolder() { cartelleCreate++; return cartella; },
-      getFileById(id) { return sciolti[id] || file.find(f => f.id === id); }
+      getFileById(id) { return sciolti[id] || file.find(f => f.id === id); },
+      getFilesByName(n) { return iteratore(altrove.concat(file).filter(f => f.nome === n)); }
     },
     DocumentApp: {
       ParagraphHeading: { TITLE: 'TITLE', HEADING1: 'H1', HEADING2: 'H2' },
@@ -179,6 +216,63 @@ prova('se il documento non si riesce a scrivere, la copia è salvata lo stesso c
 prova('aprendo l\'indirizzo nel browser risponde', () => {
   const t = caricaScript();
   assert.deepStrictEqual(JSON.parse(t.s.doGet().testo), { ok: true, app: 'note-copie' });
+});
+
+// ---- Rapportini ----
+const L = require('../app/logica.js');
+const MODELLO = L.MODULO_ECONOMIA.segnaposto.map(p => /^d\d\d$/.test(p) ? '{' + p + '}\t.........' : '{' + p + '}');
+const PNG_FIRMA = Buffer.from('firma').toString('base64');
+function rapportinoFinto(id) {
+  const r = L.nuovoRapportino(new Date(2026, 11, 13).getTime());
+  r.id = id || r.id;
+  r.campi.cantiere = 'Hotel Rosat';
+  r.campi.descrizione = 'Demolizione cordolo';
+  r.campi.manodopera[0] = { ore: '8', nome: 'A.F.', note: 'martello' };
+  r.campi.attrezzature[1] = '4';
+  return { app: 'note', tipo: 'rapportino', id: r.id, nomeFile: L.nomeFileRapportino(r), campi: L.campiPerModello(r), firme: { compilatore: PNG_FIRMA, cliente: '' } };
+}
+
+prova('rapportino: PDF con i dati al posto dei segnaposto, puntini della descrizione salvi, firma, copia buttata', () => {
+  const t = caricaScript({ modello: MODELLO });
+  const r = post(t.s, rapportinoFinto('rap1'));
+  assert.strictEqual(r.ok, true, r.errore);
+  assert.strictEqual(r.nome, '2026-12-13 – Hotel Rosat.pdf');
+  const pdf = t.file.filter(f => f.nome === r.nome && !f.cestino);
+  assert.strictEqual(pdf.length, 1);
+  assert.strictEqual(pdf[0].descrizione, 'rapportino rap1');
+  const righe = pdf[0].contenuto.split('\n');
+  assert.ok(righe.includes('13/12/2026') && righe.includes('Hotel Rosat') && righe.includes('A.F.') && righe.includes('4'));
+  assert.ok(righe.includes('Demolizione cordolo\t.........'), 'testo prima dei puntini');
+  assert.ok(righe.includes('\t.........'), 'righe vuote della descrizione con i soli puntini');
+  assert.ok(!/\{[a-zA-Z0-9]+\}/.test(pdf[0].contenuto), 'nessun segnaposto rimasto');
+  assert.strictEqual(pdf[0].immagini.length, 1, 'solo la firma del compilatore');
+  assert.strictEqual(pdf[0].immagini[0].h, 50);
+  assert.strictEqual(pdf[0].immagini[0].w, 150);
+  const copie = t.file.filter(f => /^\(in preparazione\)/.test(f.nome));
+  assert.strictEqual(copie.length, 1);
+  assert.strictEqual(copie[0].cestino, true, 'la copia di lavoro va nel cestino');
+  const doc = Object.values(t.documenti)[0];
+  assert.ok(doc.chiuso && doc.celle.length && doc.celle.every(c => c.su === 0 && c.giu === 0), 'caselle senza margini');
+});
+
+prova('rapportino rimandato: resta solo l\x27ultimo PDF, anche se il cantiere cambia nome', () => {
+  const t = caricaScript({ modello: MODELLO });
+  post(t.s, rapportinoFinto('rap1'));
+  const secondo = rapportinoFinto('rap1');
+  secondo.nomeFile = '2026-12-13 – Hotel Rosat bis.pdf';
+  assert.strictEqual(post(t.s, secondo).ok, true);
+  post(t.s, rapportinoFinto('rap2'));
+  const vivi = t.file.filter(f => /^rapportino /.test(f.descrizione) && !f.cestino).map(f => f.descrizione + ' · ' + f.nome).sort();
+  assert.deepStrictEqual(vivi, ['rapportino rap1 · 2026-12-13 – Hotel Rosat bis.pdf', 'rapportino rap2 · 2026-12-13 – Hotel Rosat.pdf']);
+});
+
+prova('rapportino senza modello su Drive o incompleto: errore chiaro, niente file', () => {
+  const t = caricaScript();
+  const r = post(t.s, rapportinoFinto());
+  assert.strictEqual(r.ok, false);
+  assert.ok(/Modello rapportino economia/.test(r.errore));
+  assert.strictEqual(post(caricaScript({ modello: MODELLO }).s, { app: 'note', tipo: 'rapportino' }).ok, false);
+  assert.strictEqual(t.file.length, 0);
 });
 
 console.log('\n' + ok + ' prove superate');
