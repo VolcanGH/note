@@ -18,7 +18,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 | Note rapide | Uguali allo Xiaomi; completate tenute per sempre; togliendo la spunta tornano sopra |
 | Ricerca | Sì |
 | Cestino, tema scuro, condivisione | No |
-| Icona | Testa di quaglia bianca di profilo su giallo (`prove/fotomontaggi-2.html`, scelta fra 3 varianti in corso; provvisoria la 1, col ciuffo) |
+| Icona | Testa di quaglia bianca di profilo col ciuffo, su arancione (dal 13/12/2026, v13: sfumatura più scura `#FFB22E` → `#F59200`; la versione più spigolosa è stata provata e scartata) |
 | Grafica | Uguale allo Xiaomi (giallo e bianco) |
 
 ## Tappe (ognuna si prova sul Motorola e aspetta il tuo «avanti»)
