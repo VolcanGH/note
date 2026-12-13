@@ -7,13 +7,16 @@ const vm = require('vm');
 
 // ---- Documento Google finto per il rapportino: paragrafi di testo dove cercare e sostituire ----
 function docRapportino(id, nome, righe) {
-  const par = righe.map(t => ({ testo: t, immagini: [] }));
+  const par = righe.map(t => ({ testo: t, immagini: [], attributi: [] }));
   const celle = [];
   function trovaIn(re) { const r = new RegExp(re); for (const p of par) { const m = r.exec(p.testo); if (m) return { p, s: m.index, e: m.index + m[0].length - 1 }; } return null; }
   const corpo = {
     findText(re) {
       const f = trovaIn(re); if (!f) return null;
       const testo = {
+        // il segnaposto della descrizione nel modello è a 12 punti, gli altri col carattere normale
+        getAttributes(a) { return /^\{d\d\d\}/.test(f.p.testo.slice(a)) ? { FONT_SIZE: 12, BOLD: null } : { FONT_SIZE: null }; },
+        setAttributes(a, b, at) { f.p.attributi.push([a, b, at]); },
         deleteText(a, b) { f.p.testo = f.p.testo.slice(0, a) + f.p.testo.slice(b + 1); },
         insertText(a, v) { f.p.testo = f.p.testo.slice(0, a) + v + f.p.testo.slice(a); },
         getParent() { return { asParagraph: () => ({ appendInlineImage(b) { const img = { b, w: 600, h: 200, getWidth() { return this.w; }, getHeight() { return this.h; }, setWidth(v) { this.w = v; return this; }, setHeight(v) { this.h = v; return this; } }; f.p.immagini.push(img); return img; } }) }; }
@@ -79,7 +82,7 @@ function caricaScript(opz) {
   }
   const iteratore = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
   const cartella = {
-    createFile(blob) { const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; f.contenuto = blob.contenuto; f.immagini = blob.immagini; file.push(f); return f; },
+    createFile(blob) { const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; f.contenuto = blob.contenuto; f.immagini = blob.immagini; f.attributi = blob.attributi; file.push(f); return f; },
     getFiles() { return iteratore(file.filter(f => !f.cestino)); },
     getFilesByName(n) { return iteratore(file.filter(f => f.nome === n)); }
   };
@@ -91,7 +94,7 @@ function caricaScript(opz) {
       const id = 'copia' + (++numero);
       documenti[id] = docRapportino(id, nome, opz.modello);
       const c = nuovoFile(nome, 'application/vnd.google-apps.document', id);
-      c.getAs = (tipo) => ({ tipo, contenuto: documenti[id].par.map(p => p.testo).join('\n'), immagini: [].concat(...documenti[id].par.map(p => p.immagini)), setName(n) { this.nome = n; return this; } });
+      c.getAs = (tipo) => ({ tipo, contenuto: documenti[id].par.map(p => p.testo).join('\n'), attributi: documenti[id].par.filter(p => p.attributi.length).map(p => [p.testo, p.attributi]), immagini: [].concat(...documenti[id].par.map(p => p.immagini)), setName(n) { this.nome = n; return this; } });
       file.push(c);
       return c;
     };
@@ -220,7 +223,7 @@ prova('aprendo l\'indirizzo nel browser risponde', () => {
 
 // ---- Rapportini ----
 const L = require('../app/logica.js');
-const MODELLO = L.MODULO_ECONOMIA.segnaposto.map(p => /^d\d\d$/.test(p) ? '{' + p + '}\t.........' : '{' + p + '}');
+const MODELLO = L.MODULO_ECONOMIA.segnaposto.map(p => '{' + p + '}');
 const PNG_FIRMA = Buffer.from('firma').toString('base64');
 function rapportinoFinto(id) {
   const r = L.nuovoRapportino(new Date(2026, 11, 13).getTime());
@@ -242,9 +245,11 @@ prova('rapportino: PDF con i dati al posto dei segnaposto, puntini della descriz
   assert.strictEqual(pdf[0].descrizione, 'rapportino rap1');
   const righe = pdf[0].contenuto.split('\n');
   assert.ok(righe.includes('13/12/2026') && righe.includes('Hotel Rosat') && righe.includes('A.F.') && righe.includes('4'));
-  assert.ok(righe.includes('Demolizione cordolo\t.........'), 'testo prima dei puntini');
-  assert.ok(righe.includes('\t.........'), 'righe vuote della descrizione con i soli puntini');
+  assert.ok(righe.includes('Demolizione cordolo'), 'testo della descrizione sulla prima riga');
   assert.ok(!/\{[a-zA-Z0-9]+\}/.test(pdf[0].contenuto), 'nessun segnaposto rimasto');
+  const descr = pdf[0].attributi.find(x => x[0] === 'Demolizione cordolo');
+  assert.ok(descr, 'carattere rimesso sul testo della descrizione');
+  assert.strictEqual(JSON.stringify(descr[1]), JSON.stringify([[0, 18, { FONT_SIZE: 12 }]]), 'a 12 punti, senza gli attributi vuoti');
   assert.strictEqual(pdf[0].immagini.length, 1, 'solo la firma del compilatore');
   assert.strictEqual(pdf[0].immagini[0].h, 50);
   assert.strictEqual(pdf[0].immagini[0].w, 150);

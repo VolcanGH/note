@@ -111,14 +111,27 @@ async function main() {
       return tr.replace(/<\/w:tr>$/, cella + '</w:tr>');
     }
     if (r === 4) {
-      // 11 righe a puntini: il segnaposto va prima della tabulazione con i puntini.
-      let k = 0;
-      return tr.replace(/<w:p( [^>]*)?>[\s\S]*?<\/w:p>/g, p => {
-        if (!/<w:tab\/>/.test(p)) return p;
-        k++;
-        return p.replace(/<w:r( [^>]*)?>(<w:rPr>[\s\S]*?<\/w:rPr>)?<w:tab\/>/, m => '<w:r><w:t>{d' + nn(k) + '}</w:t></w:r>' + m);
-      });
+      // Descrizione: una riga di tabella per ogni riga del foglio (11), con i puntini grigi sotto tutta la riga
+      // e il testo a 12 punti appoggiato sopra, come scritto a mano. Al posto della cella unica con le tabulazioni.
+      const intest = elementoCon(tr, 'DESCRIZIONE LAVORAZIONE', 'w:p');
+      const nero = 'w:val="single" w:sz="8" w:space="0" w:color="000000"';
+      const cella = (bordi, alto, contenuto) => `<w:tr><w:trPr><w:trHeight w:val="${alto}" w:hRule="exact"/></w:trPr>` +
+        `<w:tc><w:tcPr><w:tcW w:w="10915" w:type="dxa"/><w:gridSpan w:val="3"/><w:tcBorders>${bordi}</w:tcBorders><w:vAlign w:val="bottom"/></w:tcPr>${contenuto}</w:tc></w:tr>`;
+      const lati = `<w:left ${nero}/><w:right ${nero}/>`;
+      let righe = cella(`<w:top ${nero}/>${lati}<w:bottom w:val="nil"/>`, 400, intest);
+      for (let k = 1; k <= C.righeDescrizione; k++) {
+        righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom w:val="nil"/>`, 430,
+          `<w:p><w:pPr><w:pBdr><w:bottom w:val="dotted" w:sz="6" w:space="1" w:color="A6A6A6"/></w:pBdr>` +
+          `<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="57" w:right="57"/>` +
+          `<w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr></w:pPr>` +
+          `<w:r><w:rPr><w:sz w:val="${C.puntiDescrizione * 2}"/><w:szCs w:val="${C.puntiDescrizione * 2}"/></w:rPr><w:t>{d${nn(k)}}</w:t></w:r></w:p>`);
+      }
+      // una striscia bassa che chiude il riquadro sotto l'ultima riga a puntini
+      righe += cella(`<w:top w:val="nil"/>${lati}<w:bottom ${nero}/>`, 100,
+        '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:rPr><w:sz w:val="4"/></w:rPr></w:pPr></w:p>');
+      return righe;
     }
+    if (r > 4) return ''; // le righe vecchie della cella unita non servono più
     return tr;
   });
   if (!/\{d11\}/.test(nuove[0]) || /\{d12\}/.test(nuove[0])) throw new Error('Le righe della descrizione non sono 11');

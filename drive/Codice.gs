@@ -273,12 +273,19 @@ function cancella(trovato) {
   return { testo: t, da: trovato.getStartOffset() };
 }
 
-// Mette il valore al posto del segnaposto, con il carattere che aveva il segnaposto.
+// Mette il valore al posto del segnaposto, con lo stesso carattere del segnaposto (misura, grassetto…):
+// gli attributi si leggono prima di cancellarlo e si rimettono sul testo nuovo.
 function sostituisci(body, nome, valore) {
   var trovato, volte = 0;
   while ((trovato = body.findText('\\{' + nome + '\\}')) && volte++ < 5) {
+    var t = trovato.getElement().asText();
+    var attributi = {}, letti = t.getAttributes(trovato.getStartOffset());
+    Object.keys(letti).forEach(function (k) { if (letti[k] !== null && letti[k] !== undefined) attributi[k] = letti[k]; });
     var dove = cancella(trovato);
-    if (valore) dove.testo.insertText(dove.da, valore);
+    if (valore) {
+      dove.testo.insertText(dove.da, valore);
+      dove.testo.setAttributes(dove.da, dove.da + valore.length - 1, attributi);
+    }
   }
 }
 

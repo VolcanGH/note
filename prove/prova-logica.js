@@ -298,16 +298,22 @@ prova('indirizzo dello script: solo app web di Google', () => {
     assert.strictEqual(r.stato, 'bozza');
   });
 
-  prova('descrizione: a capo fra le parole, parole lunghe spezzate, troppe righe segnalate', () => {
-    const d = L.righeDescrizione('uno due tre quattro', 9, 11);
-    assert.deepStrictEqual(d.righe, ['uno due', 'tre', 'quattro']);
-    assert.deepStrictEqual(L.righeDescrizione('abcdefghijkl', 5, 11).righe, ['abcde', 'fghij', 'kl']);
+  prova('descrizione: a capo fra le parole secondo la larghezza vera delle lettere', () => {
+    assert.ok(L.larghezzaTesto('mmmm') > 3 * L.larghezzaTesto('iiii'), 'la m è molto più larga della i');
+    assert.ok(L.larghezzaTesto('CASA') > L.larghezzaTesto('casa'), 'le maiuscole sono più larghe');
+    const w = L.larghezzaTesto('uno due');
+    assert.deepStrictEqual(L.righeDescrizione('uno due tre quattro', w, 11).righe, ['uno due', 'tre', 'quattro']);
     assert.deepStrictEqual(L.righeDescrizione('a\n\nb\n\n', 10, 11).righe, ['a', '', 'b'], 'a capo voluti tenuti, righe vuote in fondo tolte');
-    assert.strictEqual(L.righeDescrizione('x '.repeat(500)).troppe, true);
+    const spezzata = L.righeDescrizione('x'.repeat(200), 10, 11).righe;
+    assert.ok(spezzata.length > 1 && spezzata.every(r => L.larghezzaTesto(r) <= 10), 'parola lunghissima spezzata');
+    assert.strictEqual(L.righeDescrizione('parola '.repeat(400)).troppe, true);
     assert.strictEqual(L.righeDescrizione('Demolizione cordolo').troppe, false);
-    const giusta = Array.from({ length: 11 }, () => 'a'.repeat(M.larghezzaDescrizione)).join(' ');
-    assert.strictEqual(L.righeDescrizione(giusta).righe.length, 11);
-    assert.strictEqual(L.righeDescrizione(giusta + ' b').troppe, true);
+    // nessuna riga supera lo spazio, sia minuscole sia MAIUSCOLE
+    const testo = 'Demolizione cordolo in calcestruzzo lato nord con martello demolitore, carico macerie. '.repeat(3);
+    [testo, testo.toUpperCase()].forEach(s => {
+      L.righeDescrizione(s).righe.forEach(r => assert.ok(L.larghezzaTesto(r) <= M.larghezzaDescrizione, r));
+    });
+    assert.ok(L.righeDescrizione(testo).righe.length < L.righeDescrizione(testo.toUpperCase()).righe.length, 'in maiuscolo ci sta meno testo');
   });
 
   prova('valori per il modello: uno per ogni segnaposto (firme a parte), data come sul foglio', () => {

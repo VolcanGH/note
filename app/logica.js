@@ -370,7 +370,10 @@
     mezzi: ['Camion IVECO', 'Camion ASTRA', 'Gru camion'],
     righe: { manodopera: 4, carotatrice: 4, magazzino: 28, ddt: 2, discarica: 2 },
     righeDescrizione: 11,
-    larghezzaDescrizione: 85,
+    // Riga della descrizione sul foglio: circa 533 punti di larghezza, testo a 12 punti = 44 "em";
+    // se ne usano 41 per stare sicuri (Google impagina un filo più largo di Word).
+    puntiDescrizione: 12,
+    larghezzaDescrizione: 41,
     limiti: {
       testata: 45,
       manodopera: { ore: 6, nome: 10, note: 21 },
@@ -426,7 +429,28 @@
     };
   }
 
+  // Quanto è larga una scritta nel carattere del foglio (Calibri), in "em" (1 em = la misura del carattere).
+  // Valori arrotondati per eccesso: una «m» è larga più del triplo di una «i».
+  function larghezzaTesto(s) {
+    var tot = 0;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i);
+      if (c === ' ') tot += 0.23;
+      else if ('il|!.,:;\'ìíIj'.indexOf(c) >= 0) tot += 0.25;
+      else if ('ftr()[]-/'.indexOf(c) >= 0) tot += 0.35;
+      else if (c === 'm') tot += 0.81;
+      else if (c === 'w') tot += 0.72;
+      else if (c === 'M' || c === 'W') tot += 0.9;
+      else if (/[0-9]/.test(c)) tot += 0.51;
+      else if (/[A-ZÀ-ÖØ-Þ]/.test(c)) tot += 0.62;
+      else if (/[a-zà-öø-ÿ]/.test(c)) tot += 0.5;
+      else tot += 0.6;
+    }
+    return tot;
+  }
+
   // La descrizione divisa nelle 11 righe a puntini del foglio: a capo fra le parole, come sul foglio.
+  // larghezza = spazio di una riga in em (vedi MODULO_ECONOMIA.larghezzaDescrizione).
   function righeDescrizione(testo, larghezza, quante) {
     larghezza = larghezza || MODULO_ECONOMIA.larghezzaDescrizione;
     quante = quante || MODULO_ECONOMIA.righeDescrizione;
@@ -436,13 +460,15 @@
       if (!parole.length) { righe.push(''); return; }
       var riga = '';
       parole.forEach(function (w) {
-        while (w.length > larghezza) { // parola più lunga della riga: si spezza
+        while (larghezzaTesto(w) > larghezza) { // parola più lunga della riga: si spezza
           if (riga) { righe.push(riga); riga = ''; }
-          righe.push(w.slice(0, larghezza));
-          w = w.slice(larghezza);
+          var n = w.length;
+          while (n > 1 && larghezzaTesto(w.slice(0, n)) > larghezza) n--;
+          righe.push(w.slice(0, n));
+          w = w.slice(n);
         }
         if (!riga) riga = w;
-        else if ((riga + ' ' + w).length <= larghezza) riga += ' ' + w;
+        else if (larghezzaTesto(riga + ' ' + w) <= larghezza) riga += ' ' + w;
         else { righe.push(riga); riga = w; }
       });
       if (riga) righe.push(riga);
@@ -514,6 +540,7 @@
     MODULO_ECONOMIA: MODULO_ECONOMIA,
     nuovoRapportino: nuovoRapportino,
     righeDescrizione: righeDescrizione,
+    larghezzaTesto: larghezzaTesto,
     dataFoglio: dataFoglio,
     nomeFileRapportino: nomeFileRapportino,
     problemiRapportino: problemiRapportino,

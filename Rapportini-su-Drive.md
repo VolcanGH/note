@@ -23,11 +23,20 @@ L'indirizzo resta lo stesso: sul telefono non cambia niente.
 
 ## 3. Prova
 
-9. Sul telefono chiudi e riapri l'app due volte: in Impostazioni, in fondo, deve comparire **Versione 10**.
+9. Sul telefono chiudi e riapri l'app due volte: in Impostazioni, in fondo, deve comparire **Versione 11** (o più nuova).
 10. Scheda con la **cartellina** → **+** → compila → **Crea PDF**.
 11. Nel Drive compare la cartella **Rapportini economia** con il PDF `AAAA-MM-GG – Cantiere.pdf`.
 
 **Mandami il primo PDF, o una foto dello schermo:** controllo che sia uguale al modello di carta. Google impagina in modo leggermente diverso da Word, e se serve correggo il modello.
+
+## Quando il modello cambia (per esempio la descrizione con i puntini grigi, 13/12/2026)
+
+Sempre in incognito, con l'account personale:
+
+1. **Script:** incolla il nuovo `drive/Codice.gs` nel progetto «Note - copie», salva, poi **Esegui il deployment** → **Gestisci deployment** → matita ✏ → **Nuova versione** → **Esegui il deployment**.
+2. **Modello vecchio:** su Drive, il Documento Google **Modello rapportino economia** va nel cestino.
+3. **Modello nuovo:** carica il nuovo `modelli/Modello rapportino economia.docx`, poi **Apri con → Documenti Google** e **File → Salva come documento Google**. Controlla che il titolo sia esattamente «Modello rapportino economia», poi cancella il `.docx`.
+4. **Telefono:** chiudi e riapri l'app due volte, finché in Impostazioni compare la versione nuova. Poi rifai «Crea PDF» sul rapportino di prova.
 
 ## Come funziona
 
