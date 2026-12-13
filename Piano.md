@@ -27,7 +27,7 @@ Fotomontaggi: `prove/fotomontaggi-1.html`.
 2. **Note lunghe.** *Pubblicata il 10/12/2026 (v4), insieme ai ritocchi delle rapide: Salva a sinistra, Sottoattività a destra, cestino in alto a destra, testo spuntato barrato; le stesse regole valgono per la nota lunga.* Griglia e cartelle scelte, fissare in alto, ricerca, scrittura con grassetto.
 3. **Disegno** dentro la nota. *Pubblicata il 10/12/2026 (v5).*
 4. **Foto** dentro la nota. *Pubblicata il 10/12/2026 (v6).*
-5. **Copia giornaliera su Google Drive** e ripristino da una copia. *Pubblicata l'11/12/2026 (v7, settimanale), rifatta il 13/12/2026 (v8): una copia al giorno, account personale; manca la parte su Google, che fa Mirko seguendo `Copia-su-Drive.md`.*
+5. **Copia giornaliera su Google Drive** e ripristino da una copia. *Pubblicata l'11/12/2026 (v7, settimanale), rifatta il 13/12/2026 (v8): una copia al giorno, account personale; script pubblicato sull'account personale e prima copia vera riuscita il 13/12/2026.*
 
 ## Scelte mie da confermare
 
