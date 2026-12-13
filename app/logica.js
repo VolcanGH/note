@@ -369,6 +369,8 @@
     ],
     mezzi: ['Camion IVECO', 'Camion ASTRA', 'Gru camion'],
     righe: { manodopera: 4, carotatrice: 4, magazzino: 28, ddt: 2, discarica: 2 },
+    // Sul telefono se ne vedono meno (le altre restano vuote nel PDF); una riga già scritta si vede sempre.
+    righeTelefono: { carotatrice: 1, magazzino: 6 },
     righeDescrizione: 11,
     // Riga della descrizione sul foglio: circa 533 punti di larghezza, testo a 12 punti = 44 "em";
     // se ne usano 41 per stare sicuri (Google impagina un filo più largo di Word).

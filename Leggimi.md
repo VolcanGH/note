@@ -83,7 +83,7 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 ## Rapportini in economia
 
 - Terza scheda (cartellina): l'elenco dei rapportini, il più recente in alto. A destra lo stato: matita = bozza, nuvoletta = PDF in attesa della rete, spunta verde = PDF su Drive.
-- **+** → il modulo MOD. 08-9 intero in una pagina che scorre, sezioni nell'ordine del foglio, righe fisse come sul foglio (il magazzino mostra le righe scritte più una vuota, fino a 28). Campi tutti liberi, solo la data parte da oggi. Si salva da solo mentre si scrive.
+- **+** → il modulo MOD. 08-9 intero in una pagina che scorre, sezioni nell'ordine del foglio, righe fisse come sul foglio, tranne carotatrice (1 riga sul telefono, 4 sul foglio) e materiale da magazzino (6 sul telefono, 28 sul foglio): le altre restano vuote nel PDF. Campi tutti liberi, solo la data parte da oggi. Si salva da solo mentre si scrive.
 - Firme: si tocca il riquadro e si firma col dito; la firma viene ritagliata e messa sopra la sua linea nel PDF.
 - **Crea PDF** (in basso a destra): lo script copia il Documento Google «Modello rapportino economia», scrive i dati al posto dei segnaposto, mette le firme e salva `AAAA-MM-GG – Cantiere.pdf` nella cartella «Rapportini economia». Rimandando, il PDF vecchio va nel cestino.
 - Senza rete il rapportino resta «in attesa» e parte da solo quando la rete torna.

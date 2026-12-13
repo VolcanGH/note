@@ -298,6 +298,11 @@ prova('indirizzo dello script: solo app web di Google', () => {
     assert.strictEqual(r.stato, 'bozza');
   });
 
+  prova('sul telefono: 1 riga di carotatrice e 6 di materiali, il foglio resta 4 e 28', () => {
+    assert.deepStrictEqual(M.righeTelefono, { carotatrice: 1, magazzino: 6 });
+    assert.ok(M.righeTelefono.carotatrice <= M.righe.carotatrice && M.righeTelefono.magazzino <= M.righe.magazzino);
+  });
+
   prova('descrizione: a capo fra le parole secondo la larghezza vera delle lettere', () => {
     assert.ok(L.larghezzaTesto('mmmm') > 3 * L.larghezzaTesto('iiii'), 'la m è molto più larga della i');
     assert.ok(L.larghezzaTesto('CASA') > L.larghezzaTesto('casa'), 'le maiuscole sono più larghe');

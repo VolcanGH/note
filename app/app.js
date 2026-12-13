@@ -1059,12 +1059,16 @@
   }
 
   // Una tabella del foglio: intestazione e righe con le stesse colonne.
+  // Dove il telefono ne mostra meno del foglio, le righe in più non si creano (a meno che non siano già scritte).
   function righeMod(corpo, r, chiave, colonne, griglia) {
     var intest = el('div', 'mod-intest');
     intest.style.gridTemplateColumns = griglia;
     colonne.forEach(function (c) { intest.appendChild(el('span', null, c.titolo)); });
     corpo.appendChild(intest);
+    var visibili = M.righeTelefono[chiave] || r.campi[chiave].length;
     r.campi[chiave].forEach(function (riga, k) {
+      var scritta = colonne.some(function (c) { return String(riga[c.campo] || '').trim(); });
+      if (k >= visibili && !scritta) return;
       var d = el('div', 'mod-riga');
       d.style.gridTemplateColumns = griglia;
       d.dataset.riga = chiave + '.' + k;
@@ -1163,7 +1167,6 @@
     });
     corpo.appendChild(f);
     mostraFirme();
-    mostraRigheMagazzino();
     controllaDescrizione();
   }
 
@@ -1176,18 +1179,6 @@
       b.replaceChildren();
       if (png) { var img = el('img'); img.src = png; img.alt = 'Firma'; b.appendChild(img); }
       b.appendChild(el('span', null, chi === 'compilatore' ? 'Firma compilatore' : 'Firma cliente'));
-    });
-  }
-
-  // Materiale da magazzino: si vedono le righe scritte più una vuota (fino alle 28 del foglio).
-  function mostraRigheMagazzino() {
-    var r = stato.rapportino && stato.rapportino.r;
-    if (!r) return;
-    var ultima = -1;
-    r.campi.magazzino.forEach(function (x, k) { if (x.descrizione || x.um || x.qta) ultima = k; });
-    var fino = Math.max(2, Math.min(M.righe.magazzino - 1, ultima + 1));
-    document.querySelectorAll('#modulo-corpo [data-riga^="magazzino."]').forEach(function (d) {
-      d.hidden = Number(d.dataset.riga.split('.')[1]) > fino;
     });
   }
 
@@ -1263,7 +1254,6 @@
     // Un avviso di prima («Manca il cantiere»…) sparisce appena si riprende a scrivere.
     if (s.r.stato !== 'in-attesa' && $('modulo-stato').classList.contains('ambra')) statoModuloDaRapportino(s.r);
     if (p === 'descrizione') controllaDescrizione();
-    if (p.indexOf('magazzino.') === 0) mostraRigheMagazzino();
     salvaModuloPresto();
   });
 
