@@ -66,3 +66,13 @@ Chiesto da Mirko: puntini grigi su tutta l'area da compilare e testo un po' più
 - testo a 12 punti, a capo calcolato sulla larghezza vera delle lettere;
 - descrizione sempre senza grassetto né sottolineato (la prima riga prendeva lo stile dell'intestazione);
 - pagina 1 più compatta, perché Google la impagina circa 2 cm più lunga di LibreOffice.
+
+## Guasto e revisione completa (15/12/2026)
+
+L'app restava bianca: GitHub Pages serviva vuoti lo stile, il service worker e le icone. Sito ripubblicato, poi:
+- **v14:** avvio protetto. Una versione si installa solo con tutti i file interi; se manca qualcosa l'app lo riprende dalla copia sul telefono o mostra un avviso con Riprova. Dopo ogni pubblicazione si lancia `prove/controlla-online.js`.
+- **v15:** revisione completa con revisori indipendenti, poi una seconda revisione delle correzioni.
+  - Si salva anche quando l'app va in sottofondo; foto e salvataggi rifiutati si riprovano da soli.
+  - La firma non si cancella con Salva a vuoto; il ripristino tiene i rapportini.
+  - Lo script tiene una copia al giorno per 14 giorni e segnala i segnaposto mancanti.
+- Script nuovo ripubblicato da Mirko lo stesso giorno.
