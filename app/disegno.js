@@ -47,7 +47,14 @@
     var ctx = c.getContext('2d');
     ctx.scale(scala, scala);
     disegnaTratti(ctx, tratti, y0);
+    if (trasparente(ctx, c)) return ''; // tutto cancellato con la gomma: niente immagine
     return c.toDataURL('image/png');
+  }
+
+  function trasparente(ctx, c) {
+    var px = ctx.getImageData(0, 0, c.width, c.height).data;
+    for (var i = 3; i < px.length; i += 4) if (px[i]) return false;
+    return true;
   }
 
   radice.Tela = { disegnaTratto: disegnaTratto, disegnaTratti: disegnaTratti, esporta: esporta };

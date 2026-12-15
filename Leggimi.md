@@ -26,7 +26,8 @@ Piano e decisioni: `Piano.md`.
 | `Copia-su-Drive.md` | Come pubblicare lo script e collegarlo al telefono, e come ripristinare |
 | `prove/prova-logica.js` | Prove della logica: `node prove/prova-logica.js` |
 | `prove/prova-script.js` | Prove dello script Google con un Drive finto: `node prove/prova-script.js` |
-| `prove/server-statico.js` | Server per le prove sul PC: `http://localhost:8767/app/` |
+| `prove/server-statico.js` | Server per le prove sul PC: `http://localhost:8767/app/` (con il cookie `vuoti=stile.css,app.js` quei file arrivano vuoti, per provare il guasto) |
+| `prove/controlla-online.js` | **Dopo ogni pubblicazione:** confronta i file online con quelli del repository (`node prove/controlla-online.js`) |
 
 ## Note rapide: come funzionano
 
@@ -64,7 +65,7 @@ Scorrendo il dito di lato (deciso, più in orizzontale che in verticale) si pass
 - Ogni foto viene **rimpicciolita** (lato lungo 1600 px, JPEG): da qualche MB a poche centinaia di KB.
 - Entra sotto la riga dove c'era il cursore; più foto vanno una sotto l'altra.
 - Toccandola si vede **a schermo intero**; il cestino in alto a destra la toglie dalla nota.
-- Le foto stanno in un archivio a parte (deposito `foto`, archivio versione 2): nel testo della nota c'è solo il loro id. Si scrivono quando si salva la nota; quelle tolte dalla nota, o di una nota eliminata, si buttano.
+- Le foto stanno in un archivio a parte (deposito `foto`, archivio versione 2): nel testo della nota c'è solo il loro id. Si scrivono quando si salva la nota; quelle tolte dalla nota, o di una nota eliminata, si buttano alla chiusura. Se una foto non entra (memoria piena) la nota si salva lo stesso e compare un avviso.
 
 ## Ricerca
 
@@ -73,10 +74,10 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 ## Copia su Drive e ripristino
 
 - **Ingranaggio** in alto a destra → Impostazioni: indirizzo dello script, «Fai una copia adesso», «Ripristina». In fondo il numero di versione dell'app (serve a capire se il telefono è aggiornato).
-- La copia parte **da sola una volta al giorno**: alla prima apertura dell'app (o al ritorno sull'app) in un giorno di calendario in cui non ne è ancora riuscita una; se non riesce, riprova al massimo una volta all'ora. Lo script tiene le ultime 14 copie.
+- La copia parte **da sola una volta al giorno**: alla prima apertura dell'app (o al ritorno sull'app) in un giorno di calendario in cui non ne è ancora riuscita una; se non riesce, riprova al massimo una volta all'ora. Lo script tiene una copia per giorno degli ultimi 14 giorni.
 - **Pallino arancio scuro** sull'ingranaggio: copia non impostata, o ultima copia riuscita più vecchia di 3 giorni.
 - La copia è un file JSON con note rapide, note lunghe (disegni compresi), cartelle e foto (in base64). Limite di Google: circa 50 MB per copia; l'app si ferma a 45 MB e lo dice.
-- **Note leggibili**: a ogni copia lo script riscrive il Google Doc «Note leggibili» nella cartella delle copie (note lunghe con grassetto, disegni e foto; note rapide con ☐/☑). Se non riesce, la copia è salvata lo stesso e le Impostazioni mostrano l'avviso.
+- **Note leggibili**: a ogni copia lo script riscrive il Google Doc «Note leggibili» nella cartella delle copie (note lunghe con grassetto, disegni e foto; note rapide con ☐/☑). Se non riesce, la copia è salvata lo stesso e le Impostazioni mostrano l'avviso. Con tante foto, dopo 2 minuti e mezzo smette di metterle (al loro posto «[immagine: si vede nell'app]») e lo dice nell'avviso.
 - **Ripristina**: si sceglie il file (anche da Drive); sostituisce tutte le note del telefono in un colpo solo, e se qualcosa va storto non cambia niente. Un file di un'altra app viene rifiutato.
 - L'indirizzo dello script **non va mai nel codice** (il repository è pubblico): sta solo nelle impostazioni del telefono.
 
@@ -84,10 +85,31 @@ La lente in alto a destra cerca in tutte le note (lunghe e rapide), senza badare
 
 - Terza scheda (cartellina): l'elenco dei rapportini, il più recente in alto. A destra lo stato: matita = bozza, nuvoletta = PDF in attesa della rete, spunta verde = PDF su Drive.
 - **+** → il modulo MOD. 08-9 intero in una pagina che scorre, sezioni nell'ordine del foglio, righe fisse come sul foglio, tranne carotatrice (1 riga sul telefono, 4 sul foglio) e materiale da magazzino (6 sul telefono, 28 sul foglio): le altre restano vuote nel PDF. Campi tutti liberi, solo la data parte da oggi. Si salva da solo mentre si scrive.
-- Firme: si tocca il riquadro e si firma col dito; la firma viene ritagliata e messa sopra la sua linea nel PDF.
-- **Crea PDF** (in basso a destra): lo script copia il Documento Google «Modello rapportino economia», scrive i dati al posto dei segnaposto, mette le firme e salva `AAAA-MM-GG – Cantiere.pdf` nella cartella «Rapportini economia». Rimandando, il PDF vecchio va nel cestino.
-- Senza rete il rapportino resta «in attesa» e parte da solo quando la rete torna.
+- Firme: si tocca il riquadro e si firma col dito; la firma viene ritagliata e messa sopra la sua linea nel PDF. La tela si apre sempre bianca: **Salva** senza aver firmato lascia la firma di prima; per toglierla, **Cancella** e poi **Salva**.
+- **Crea PDF** (in basso a destra): lo script copia il Documento Google «Modello rapportino economia», scrive i dati al posto dei segnaposto, mette le firme e salva `AAAA-MM-GG – Cantiere.pdf` nella cartella «Rapportini economia». Rimandando, il PDF vecchio va nel cestino (dopo che il nuovo è salvato).
+- Senza rete, o se Google ha un problema passeggero, il rapportino resta «in attesa» e parte da solo. Se lo script dice che manca qualcosa (il modello, un segnaposto) torna bozza con il motivo scritto sotto.
+- Modificato mentre il PDF parte: riparte da solo con i dati nuovi.
+- Le parentesi graffe scritte nei campi diventano tonde (nel modello le graffe segnano i segnaposto).
 - La struttura del modulo (voci, righe, segnaposto, caratteri che stanno in ogni casella) è in un posto solo: `Logica.MODULO_ECONOMIA` in `app/logica.js`, usata da app, modello e prove.
+
+## Avvio protetto
+
+Il 15/12/2026 GitHub Pages ha servito vuoti `stile.css`, `sw.js` e le icone (nel repository erano integri): sul telefono l'app restava bianca o senza grafica. Da allora (v14):
+
+- `sw.js` scarica e controlla tutti i file prima di salvarli: se uno arriva vuoto o manca, la versione nuova non si installa e resta quella di prima.
+- `index.html` ha dentro un controllo d'avvio: se lo stile o il programma non sono arrivati li riprende dalla copia sul telefono; se non basta mostra «L'app non si è aperta bene», il motivo e **Riprova**. Le note non vengono mai toccate.
+- Se l'archivio delle note non si apre, compare lo stesso avviso a tutto schermo.
+- Dopo ogni pubblicazione: `node prove/controlla-online.js` (tutti «ok»). Se un file online è diverso: `gh api -X POST repos/VolcanGH/note/pages/builds` per ripubblicare, poi di nuovo il controllo.
+
+## Niente si perde
+
+Revisione completa del 15/12/2026 (v15), con tre revisori indipendenti:
+- **Uscendo dall'app** (Home, un'altra app, la fotocamera) si salva quello che è aperto: nota rapida, nota lunga con foto, disegno, rapportino. Se Android chiude Chrome in sottofondo, al ritorno non manca niente. Alla chiusura la nota resta una sola (niente doppioni); una nota nuova salvata così e poi svuotata si toglie.
+- Le note lunghe si salvano **in fila**: un salvataggio vecchio non può arrivare dopo uno nuovo.
+- Se l'archivio del telefono rifiuta un salvataggio (memoria piena) la versione resta da parte e **si riprova da soli** tornando sull'app; l'avviso compare al massimo una volta al minuto.
+- Dopo una ricarica con qualcosa aperto, Indietro e Salva funzionano al primo tocco.
+- Un disegno cancellato tutto con la gomma conta come vuoto.
+- Il ripristino tiene i rapportini del telefono.
 
 ## Icona
 

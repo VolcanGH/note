@@ -31,7 +31,7 @@ Si usa l'**account Google personale**, lo stesso di Claude. L'indirizzo esatto �
 
 Da qui in poi la copia si fa **da sola, una al giorno**: la prima volta che apri l'app ogni giorno. Se quel giorno non apri l'app, la copia non serve, perché non hai cambiato niente.
 
-Lo script tiene le **ultime 14 copie** (due settimane) e manda le più vecchie nel cestino di Drive. Ogni volta aggiorna anche il documento **Note leggibili**, da aprire dal PC per leggere le note.
+Lo script tiene **una copia per giorno, per gli ultimi 14 giorni** (la più recente di ogni giorno) e manda le altre nel cestino di Drive: anche tante copie nello stesso giorno non cancellano quelle dei giorni prima. Ogni volta aggiorna anche il documento **Note leggibili**, da aprire dal PC per leggere le note.
 
 Se per 3 giorni non riesce nessuna copia, ad esempio perché sei senza rete o lo script è stato tolto, l'ingranaggio si accende con il **pallino arancio scuro**. Dentro le Impostazioni trovi il motivo.
 
@@ -47,7 +47,7 @@ L'app non fa il login a Google: è più semplice e funziona anche dopo mesi senz
 - L'indirizzo è lungo e casuale, e lo conosci solo tu. Sta sul telefono e mai nel codice pubblico.
 - Lo script sa solo **aggiungere** copie: non legge e non restituisce mai le note.
 
-Chi scoprisse l'indirizzo potrebbe al massimo aggiungere file inutili nella cartella. **Non condividere l'indirizzo.**
+Chi scoprisse l'indirizzo potrebbe aggiungere copie inutili: al massimo sostituirebbe la copia di quel giorno, non quelle dei giorni prima (che restano anche nel cestino di Drive per 30 giorni). **Non condividere l'indirizzo.**
 
 ## Telefono nuovo, o note perse
 
@@ -55,7 +55,7 @@ Chi scoprisse l'indirizzo potrebbe al massimo aggiungere file inutili nella cart
 2. Ingranaggio → **Ripristina** → scegli da Drive il file più recente della cartella «Note - copie».
 3. Rimetti l'indirizzo dello script, così le copie ripartono.
 
-Il ripristino **sostituisce** tutte le note che ci sono sul telefono in quel momento.
+Il ripristino **sostituisce** tutte le note che ci sono sul telefono in quel momento. I **rapportini** invece restano: si uniscono a quelli della copia e di ognuno si tiene la versione modificata per ultima.
 
 ## Quando lo script cambia (per esempio per le «Note leggibili»)
 

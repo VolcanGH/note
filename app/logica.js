@@ -325,17 +325,30 @@
     }
     if (d.versione > VERSIONE_COPIA) return { ok: false, errore: 'La copia è di una versione più nuova dell\'app: aggiorna l\'app e riprova.' };
     var buono = function (x) { return x && typeof x.id === 'string'; };
+    var lista = function (x) { return Array.isArray(x) ? x : []; };
     return {
       ok: true,
       dati: {
         creata: d.creata || 0,
         rapide: d.rapide.filter(buono),
         lunghe: d.lunghe.filter(buono),
-        cartelle: (d.cartelle || []).filter(buono),
-        rapportini: (d.rapportini || []).filter(function (r) { return buono(r) && r.campi && typeof r.campi === 'object'; }),
-        foto: (d.foto || []).filter(function (f) { return buono(f) && typeof f.dati === 'string'; })
+        cartelle: lista(d.cartelle).filter(buono),
+        rapportini: lista(d.rapportini).filter(function (r) { return buono(r) && r.campi && typeof r.campi === 'object'; }),
+        foto: lista(d.foto).filter(function (f) { return buono(f) && typeof f.dati === 'string'; })
       }
     };
+  }
+
+  // Ripristino: i rapportini della copia si uniscono a quelli del telefono (uno fatto dopo la copia non si perde).
+  // Se un rapportino c'è in tutti e due, si tiene la versione modificata per ultima.
+  function unisciRapportini(telefono, copia) {
+    var per = {};
+    (telefono || []).concat(copia || []).forEach(function (r) {
+      if (!r || typeof r.id !== 'string') return;
+      var gia = per[r.id];
+      if (!gia || (r.modificato || 0) > (gia.modificato || 0)) per[r.id] = r;
+    });
+    return Object.keys(per).map(function (id) { return per[id]; });
   }
 
   // È ora di una copia automatica? Una al giorno: se l'indirizzo c'è e oggi non ne è ancora riuscita una.
@@ -377,14 +390,14 @@
     puntiDescrizione: 12,
     larghezzaDescrizione: 41,
     limiti: {
-      testata: 45,
-      manodopera: { ore: 6, nome: 10, note: 21 },
+      testata: 43,
+      manodopera: { ore: 6, nome: 10, note: 19 },
       ore: 5,
-      mezzoNote: 45,
-      carotatrice: { diametro: 12, spessore: 12, fori: 12, posizione: 27 },
-      magazzino: { descrizione: 29, um: 5, qta: 5 },
-      ddt: { fornitore: 21, datanumero: 21 },
-      discarica: { tipo: 34, portato: 41, qli: 11 }
+      mezzoNote: 43,
+      carotatrice: { diametro: 12, spessore: 12, fori: 12, posizione: 25 },
+      magazzino: { descrizione: 28, um: 5, qta: 5 },
+      ddt: { fornitore: 19, datanumero: 21 },
+      discarica: { tipo: 32, portato: 38, qli: 11 }
     }
   };
 
@@ -505,17 +518,20 @@
   // Dal rapportino ai valori dei segnaposto del modello (le firme a parte: sono immagini).
   function campiPerModello(r) {
     var c = r.campi, v = {}, i;
-    var t = function (s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); };
+    // Le graffe diventano tonde: nel modello { } segnano i segnaposto e lo script le scambierebbe per uno.
+    var graffe = function (s) { return s.replace(/\{/g, '(').replace(/\}/g, ')'); };
+    var t = function (s) { return graffe(String(s == null ? '' : s).replace(/\s+/g, ' ').trim()); };
+    var lista = function (x) { return Array.isArray(x) ? x : []; }; // un rapportino rimesso da una copia vecchia può essere incompleto
     v.data = dataFoglio(c.data); v.cant = t(c.cantiere); v.via = t(c.via); v.comp = t(c.compilatore);
     var dr = righeDescrizione(c.descrizione).righe;
-    for (i = 1; i <= 11; i++) v['d' + due(i)] = dr[i - 1] || '';
-    c.manodopera.forEach(function (m, k) { v['m' + (k + 1) + 'o'] = t(m.ore); v['m' + (k + 1) + 'n'] = t(m.nome); v['m' + (k + 1) + 'x'] = t(m.note); });
-    c.attrezzature.forEach(function (o, k) { v['a' + due(k + 1)] = t(o); });
-    c.mezzi.forEach(function (m, k) { v['z' + (k + 1) + 'o'] = t(m.ore); v['z' + (k + 1) + 'x'] = t(m.note); });
-    c.carotatrice.forEach(function (x, k) { var n = 'c' + (k + 1); v[n + 'a'] = t(x.diametro); v[n + 'b'] = t(x.spessore); v[n + 'c'] = t(x.fori); v[n + 'd'] = t(x.posizione); });
-    c.magazzino.forEach(function (x, k) { var n = 'g' + due(k + 1); v[n + 'd'] = t(x.descrizione); v[n + 'u'] = t(x.um); v[n + 'q'] = t(x.qta); });
-    c.ddt.forEach(function (x, k) { v['f' + (k + 1) + 'f'] = t(x.fornitore); v['f' + (k + 1) + 'd'] = t(x.datanumero); });
-    c.discarica.forEach(function (x, k) { var n = 'r' + (k + 1); v[n + 't'] = t(x.tipo); v[n + 'p'] = t(x.portato); v[n + 'q'] = t(x.qli); });
+    for (i = 1; i <= 11; i++) v['d' + due(i)] = graffe(dr[i - 1] || '');
+    lista(c.manodopera).forEach(function (m, k) { v['m' + (k + 1) + 'o'] = t(m.ore); v['m' + (k + 1) + 'n'] = t(m.nome); v['m' + (k + 1) + 'x'] = t(m.note); });
+    lista(c.attrezzature).forEach(function (o, k) { v['a' + due(k + 1)] = t(o); });
+    lista(c.mezzi).forEach(function (m, k) { v['z' + (k + 1) + 'o'] = t(m.ore); v['z' + (k + 1) + 'x'] = t(m.note); });
+    lista(c.carotatrice).forEach(function (x, k) { var n = 'c' + (k + 1); v[n + 'a'] = t(x.diametro); v[n + 'b'] = t(x.spessore); v[n + 'c'] = t(x.fori); v[n + 'd'] = t(x.posizione); });
+    lista(c.magazzino).forEach(function (x, k) { var n = 'g' + due(k + 1); v[n + 'd'] = t(x.descrizione); v[n + 'u'] = t(x.um); v[n + 'q'] = t(x.qta); });
+    lista(c.ddt).forEach(function (x, k) { v['f' + (k + 1) + 'f'] = t(x.fornitore); v['f' + (k + 1) + 'd'] = t(x.datanumero); });
+    lista(c.discarica).forEach(function (x, k) { var n = 'r' + (k + 1); v[n + 't'] = t(x.tipo); v[n + 'p'] = t(x.portato); v[n + 'q'] = t(x.qli); });
     return v;
   }
 
@@ -549,6 +565,7 @@
     campiPerModello: campiPerModello,
     preparaCopia: preparaCopia,
     leggiCopia: leggiCopia,
+    unisciRapportini: unisciRapportini,
     serveCopia: serveCopia,
     copiaInRitardo: copiaInRitardo,
     indirizzoValido: indirizzoValido,

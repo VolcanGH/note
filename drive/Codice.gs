@@ -1,13 +1,14 @@
 // Note — copie di sicurezza su Google Drive.
 // Questo script riceve dall'app la copia di tutte le note e la salva come file nella cartella "Note - copie"
-// del Drive di chi lo pubblica (l'account personale). L'app manda una copia al giorno: lo script tiene le ultime 14
-// (due settimane), le più vecchie vanno nel cestino di Drive.
+// del Drive di chi lo pubblica (l'account personale). L'app manda una copia al giorno: lo script tiene
+// la più recente di ciascuno degli ultimi 14 giorni (due settimane); le altre vanno nel cestino di Drive.
 // Ogni volta aggiorna anche il Google Doc "Note leggibili" nella stessa cartella: le note da leggere dal PC.
 // Non legge e non restituisce mai le note: chi conosce l'indirizzo può solo aggiungere una copia.
 // Come pubblicarlo: vedi Copia-su-Drive.md nella cartella dell'app.
 
 var CARTELLA = 'Note - copie';
-var DA_TENERE = 14;
+var DA_TENERE = 14; // giorni
+var TEMPO_IMMAGINI = 150000; // dopo 2 minuti e mezzo «Note leggibili» smette di mettere foto e disegni (Google concede 6 minuti in tutto)
 var NOME_LEGGIBILI = 'Note leggibili';
 var LARGHEZZA_IMMAGINI = 420; // punti: le foto e i disegni stanno dentro la pagina
 
@@ -27,13 +28,18 @@ function doPost(e) {
     var cartella = trovaCartella();
     var nome = 'Note ' + Utilities.formatDate(new Date(), 'Europe/Rome', 'yyyy-MM-dd HH.mm') + '.json';
     cartella.createFile(Utilities.newBlob(testo, 'application/json', nome));
-    togliVecchie(cartella);
-    // Il documento da leggere è un di più: se non riesce, la copia è comunque salvata.
-    var avviso = '';
-    try { scriviLeggibili(cartella, dati); } catch (err) { avviso = 'Note leggibili non aggiornate: ' + String(err && err.message || err); }
-    return risposta({ ok: true, nome: nome, avviso: avviso });
+    // Da qui la copia è salvata: quello che segue è un di più, e un suo errore diventa solo un avviso
+    // (altrimenti l'app crederebbe la copia non riuscita e la rimanderebbe ogni ora).
+    var avvisi = [];
+    try { togliVecchie(cartella); } catch (err) { avvisi.push('Copie vecchie non sistemate: ' + String(err && err.message || err)); }
+    try {
+      var saltate = scriviLeggibili(cartella, dati, Date.now() + TEMPO_IMMAGINI);
+      if (saltate) avvisi.push('Note leggibili senza ' + saltate + (saltate === 1 ? ' immagine' : ' immagini') + ' (troppe per una volta).');
+    } catch (err) { avvisi.push('Note leggibili non aggiornate: ' + String(err && err.message || err)); }
+    return risposta({ ok: true, nome: nome, avviso: avvisi.join(' ') });
   } catch (err) {
-    return risposta({ ok: false, errore: String(err && err.message || err) });
+    // Un errore imprevisto di Google di solito passa: l'app riprova da sola. Uno «permanente» va sistemato a mano.
+    return risposta({ ok: false, errore: String(err && err.message || err), riprova: !(err && err.permanente) });
   }
 }
 
@@ -43,11 +49,22 @@ function doGet() {
 }
 
 function trovaCartella() {
-  var trovate = DriveApp.getFoldersByName(CARTELLA);
-  return trovate.hasNext() ? trovate.next() : DriveApp.createFolder(CARTELLA);
+  return trovaCartellaNome(CARTELLA);
 }
 
-// Solo i file delle copie (.json): il documento "Note leggibili" non si tocca.
+// La cartella con quel nome che NON è nel cestino; se ce n'è più d'una, sempre la stessa (la più vecchia).
+function trovaCartellaNome(nome) {
+  var it = DriveApp.getFoldersByName(nome), scelta = null;
+  while (it.hasNext()) {
+    var c = it.next();
+    if (c.isTrashed()) continue;
+    if (!scelta || c.getDateCreated() < scelta.getDateCreated()) scelta = c;
+  }
+  return scelta || DriveApp.createFolder(nome);
+}
+
+// Si tiene la copia più recente di ciascuno degli ultimi 14 giorni: tanti invii nello stesso giorno
+// non spingono nel cestino le copie dei giorni prima. Solo i file delle copie (.json): «Note leggibili» non si tocca.
 function togliVecchie(cartella) {
   var file = [];
   var it = cartella.getFiles();
@@ -56,7 +73,14 @@ function togliVecchie(cartella) {
     if (/\.json$/i.test(f.getName())) file.push(f);
   }
   file.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
-  file.slice(DA_TENERE).forEach(function (f) { f.setTrashed(true); });
+  var giorni = {}, quanti = 0;
+  file.forEach(function (f) {
+    var m = /^Note (\d{4}-\d{2}-\d{2})/.exec(f.getName());
+    var g = m ? m[1] : Utilities.formatDate(f.getDateCreated(), 'Europe/Rome', 'yyyy-MM-dd');
+    if (giorni[g] || quanti >= DA_TENERE) { f.setTrashed(true); return; }
+    giorni[g] = true;
+    quanti++;
+  });
 }
 
 function risposta(oggetto) {
@@ -66,7 +90,13 @@ function risposta(oggetto) {
 // ---- Note leggibili ----------------------------------------------------------
 // Un Google Doc sempre con lo stesso nome (e lo stesso indirizzo), riscritto da capo a ogni copia.
 
-function scriviLeggibili(cartella, dati) {
+// Restituisce quante immagini sono state saltate perché il tempo stava finendo ("limite" = ora massima).
+function scriviLeggibili(cartella, dati, limite) {
+  var saltate = 0;
+  function conTempo(fai) {
+    if (limite && Date.now() > limite) { saltate++; piccolo(body.appendParagraph('[immagine: si vede nell\'app]')); return; }
+    fai();
+  }
   var doc = trovaDocumento(cartella, NOME_LEGGIBILI);
   var body = doc.getBody();
   body.clear();
@@ -92,8 +122,8 @@ function scriviLeggibili(cartella, dati) {
     blocchiDaHtml(n.html).forEach(function (b) {
       if (b.tipo === 'testo') paragrafo(body, b.pezzi);
       else if (b.tipo === 'vuota') body.appendParagraph('');
-      else if (b.tipo === 'disegno') immagine(body, Utilities.newBlob(Utilities.base64Decode(b.dati), 'image/png', 'disegno.png'));
-      else if (b.tipo === 'foto' && foto[b.id]) immagine(body, Utilities.newBlob(Utilities.base64Decode(foto[b.id].dati), foto[b.id].tipo || 'image/jpeg', 'foto.jpg'));
+      else if (b.tipo === 'disegno') conTempo(function () { immagine(body, Utilities.newBlob(Utilities.base64Decode(b.dati), 'image/png', 'disegno.png')); });
+      else if (b.tipo === 'foto' && foto[b.id]) conTempo(function () { immagine(body, Utilities.newBlob(Utilities.base64Decode(foto[b.id].dati), foto[b.id].tipo || 'image/jpeg', 'foto.jpg')); });
     });
   });
 
@@ -108,6 +138,7 @@ function scriviLeggibili(cartella, dati) {
     fatte.forEach(function (r) { rapida(body, r); });
   }
   doc.saveAndClose();
+  return saltate;
 }
 
 function trovaDocumento(cartella, nome) {
@@ -202,47 +233,60 @@ function decodifica(s) {
 
 // ---- Rapportini in economia ----------------------------------------------------
 // Copia il modello, ci scrive i dati e le firme, salva il PDF nella cartella "Rapportini economia" e butta la copia.
-// Rimandando lo stesso rapportino (stesso id), il PDF di prima va nel cestino: resta solo l'ultimo.
+// Rimandando lo stesso rapportino (stesso id), il PDF di prima va nel cestino, ma solo dopo che il nuovo è salvato.
+// Un rapportino alla volta: due invii insieme non lasciano due PDF.
+// "riprova: true" nella risposta = problema passeggero, l'app riprova da sola; senza = serve sistemare qualcosa.
 
 function creaRapportino(d) {
-  if (typeof d.id !== 'string' || !d.id || !d.campi || typeof d.campi !== 'object') return { ok: false, errore: 'Rapportino incompleto' };
+  if (typeof d.id !== 'string' || !d.id || !d.campi || typeof d.campi !== 'object') return { ok: false, riprova: false, errore: 'rapportino incompleto' };
+  var lucchetto = LockService.getScriptLock();
+  if (!lucchetto.tryLock(60000)) return { ok: false, riprova: true, errore: 'un altro rapportino sta partendo' };
+  try { return faiRapportino(d); } finally { lucchetto.releaseLock(); }
+}
+
+function faiRapportino(d) {
   var nome = String(d.nomeFile || 'Rapportino.pdf').replace(/[\\/:*?"<>|]+/g, ' ').trim();
   if (!/\.pdf$/i.test(nome)) nome += '.pdf';
   var modello = trovaModello();
-  if (!modello) return { ok: false, errore: 'Manca il modello: su Drive serve il Documento Google «' + NOME_MODELLO + '».' };
+  if (!modello) return { ok: false, riprova: false, errore: 'manca il modello: su Drive serve il Documento Google «' + NOME_MODELLO + '»' };
   var cartella = trovaCartellaNome(CARTELLA_RAPPORTINI);
   var copia = modello.makeCopy('(in preparazione) ' + nome, cartella);
   try {
     var doc = DocumentApp.openById(copia.getId());
     var body = doc.getBody();
     celleSenzaMargini(body);
+    var mancano = [];
     Object.keys(d.campi).forEach(function (k) {
-      if (/^[a-zA-Z0-9]+$/.test(k)) sostituisci(body, k, String(d.campi[k] == null ? '' : d.campi[k]));
+      if (!/^[a-zA-Z0-9]+$/.test(k)) return;
+      var valore = String(d.campi[k] == null ? '' : d.campi[k]);
+      if (!sostituisci(body, k, valore) && valore) mancano.push(k);
     });
     var f = d.firme || {};
-    firma(body, 'firmaC', f.compilatore);
-    firma(body, 'firmaK', f.cliente);
+    if (!firma(body, 'firmaC', f.compilatore) && f.compilatore) mancano.push('firmaC');
+    if (!firma(body, 'firmaK', f.cliente) && f.cliente) mancano.push('firmaK');
+    // Un dato scritto che non trova il suo posto nel modello non deve sparire senza dirlo.
+    if (mancano.length) {
+      var e = new Error('nel modello mancano ' + mancano.map(function (k) { return '{' + k + '}'; }).join(' ') + ': rifai il modello (vedi Rapportini-su-Drive.md)');
+      e.permanente = true;
+      throw e;
+    }
     var resto, giri = 0; // segnaposto rimasti senza dato: spariscono
     while ((resto = body.findText('\\{[a-zA-Z0-9]+\\}')) && giri++ < 500) cancella(resto);
     doc.saveAndClose();
     var pdf = copia.getAs('application/pdf').setName(nome);
     var segno = 'rapportino ' + d.id;
+    // Prima il PDF nuovo, poi nel cestino quelli vecchi dello stesso rapportino: se il nuovo non si salva, il vecchio resta.
+    var file = cartella.createFile(pdf);
+    file.setDescription(segno);
     var it = cartella.getFiles();
     while (it.hasNext()) {
       var vecchio = it.next();
-      if (vecchio.getDescription() === segno && !vecchio.isTrashed()) vecchio.setTrashed(true);
+      if (vecchio.getId() !== file.getId() && vecchio.getDescription() === segno && !vecchio.isTrashed()) vecchio.setTrashed(true);
     }
-    var file = cartella.createFile(pdf);
-    file.setDescription(segno);
     return { ok: true, nome: nome, url: file.getUrl() };
   } finally {
     copia.setTrashed(true);
   }
-}
-
-function trovaCartellaNome(nome) {
-  var trovate = DriveApp.getFoldersByName(nome);
-  return trovate.hasNext() ? trovate.next() : DriveApp.createFolder(nome);
 }
 
 // Il modello può stare ovunque nel Drive: si prende il più recente con quel nome.
@@ -277,6 +321,7 @@ function cancella(trovato) {
 // gli attributi si leggono prima di cancellarlo e si rimettono sul testo nuovo.
 // Grassetto, corsivo e sottolineato sempre spenti: i dati scritti sul foglio sono testo normale
 // (Google trascinava sulla prima riga della descrizione lo stile dell'intestazione sopra).
+// Restituisce quante volte l'ha trovato.
 function sostituisci(body, nome, valore) {
   var trovato, volte = 0;
   while ((trovato = body.findText('\\{' + nome + '\\}')) && volte++ < 5) {
@@ -292,20 +337,23 @@ function sostituisci(body, nome, valore) {
       dove.testo.setAttributes(dove.da, dove.da + valore.length - 1, attributi);
     }
   }
+  return volte;
 }
 
 // La firma (PNG in base64) al posto del suo segnaposto, alta circa 1,8 cm.
+// Restituisce false se il segnaposto non c'è.
 function firma(body, nome, base64) {
   var trovato = body.findText('\\{' + nome + '\\}');
-  if (!trovato) return;
+  if (!trovato) return false;
   var t = trovato.getElement().asText();
   cancella(trovato);
-  if (!base64) return;
+  if (!base64) return true;
   var img = t.getParent().asParagraph().appendInlineImage(Utilities.newBlob(Utilities.base64Decode(base64), 'image/png', nome + '.png'));
   var w = img.getWidth(), h = img.getHeight(), alta = 50;
   img.setHeight(alta);
   img.setWidth(Math.round(w * alta / h));
   if (img.getWidth() > 200) { img.setWidth(200); img.setHeight(Math.round(h * 200 / w)); }
+  return true;
 }
 
 // Da lanciare dall'editor (pulsante ▶ Esegui) la prima volta e dopo ogni aggiornamento dello script:

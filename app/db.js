@@ -26,6 +26,8 @@
         var db = richiesta.result;
         // Se un'altra scheda aggiorna l'archivio, questa si chiude e alla prossima operazione si riapre.
         db.onversionchange = function () { db.close(); aperto = null; };
+        // Se è il telefono a chiuderla (per esempio dati cancellati dalle impostazioni), alla prossima operazione si riapre.
+        db.onclose = function () { aperto = null; };
         ok(db);
       };
       richiesta.onerror = function () { aperto = null; ko(richiesta.error); };
@@ -35,10 +37,20 @@
     return aperto;
   }
 
-  function operazione(deposito, modo, fai) {
+  function operazione(deposito, modo, fai, giaRiprovato) {
     return apri().then(function (db) {
       return new Promise(function (ok, ko) {
-        var tx = db.transaction(deposito, modo);
+        var tx;
+        try { tx = db.transaction(deposito, modo); } catch (e) {
+          // Connessione chiusa nel frattempo: si riapre e si riprova una volta.
+          if (e && e.name === 'InvalidStateError' && !giaRiprovato) {
+            aperto = null;
+            ok(operazione(deposito, modo, fai, true));
+            return;
+          }
+          ko(e);
+          return;
+        }
         var risultato;
         var r = fai(tx.objectStore(deposito));
         if (r) r.onsuccess = function () { risultato = r.result; };

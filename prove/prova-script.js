@@ -83,7 +83,9 @@ function caricaScript(opz) {
   }
   const iteratore = (arr) => { let i = 0; return { hasNext: () => i < arr.length, next: () => arr[i++] }; };
   const cartella = {
-    createFile(blob) { const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; f.contenuto = blob.contenuto; f.immagini = blob.immagini; f.attributi = blob.attributi; file.push(f); return f; },
+    cestino: false, isTrashed() { return this.cestino; }, getDateCreated() { return 1; },
+    createFile(blob) {
+      if (opz.driveRotto) throw new Error('Drive pieno'); const f = nuovoFile(blob.nome, blob.tipo); f.testo = blob.testo; f.contenuto = blob.contenuto; f.immagini = blob.immagini; f.attributi = blob.attributi; file.push(f); return f; },
     getFiles() { return iteratore(file.filter(f => !f.cestino)); },
     getFilesByName(n) { return iteratore(file.filter(f => f.nome === n)); }
   };
@@ -103,8 +105,9 @@ function caricaScript(opz) {
   }
   const contesto = {
     MimeType: { GOOGLE_DOCS: 'application/vnd.google-apps.document' },
+    LockService: { getScriptLock: () => ({ tryLock: () => opz.lucchettoOccupato ? false : true, releaseLock() {} }) },
     DriveApp: {
-      getFoldersByName() { const c = cartelleCreate ? [cartella] : []; return iteratore(c); },
+      getFoldersByName() { const c = (opz.cartelleVecchie || []).concat(cartelleCreate ? [cartella] : []); return iteratore(c); },
       createFolder() { cartelleCreate++; return cartella; },
       getFileById(id) { return sciolti[id] || file.find(f => f.id === id); },
       getFilesByName(n) { return iteratore(altrove.concat(file).filter(f => f.nome === n)); }
@@ -116,7 +119,8 @@ function caricaScript(opz) {
       openById(id) { return documenti[id]; }
     },
     Utilities: {
-      formatDate() { return '2026-12-11 08.30'; },
+      // Il giorno della copia si può cambiare nelle prove: t.s.Utilities.adesso = '2026-12-12 09.00'
+      formatDate() { return this.adesso || '2026-12-11 08.30'; },
       newBlob(testo, tipo, nome) { return { testo, tipo, nome }; },
       base64Decode(s) { return Buffer.from(s, 'base64'); }
     },
@@ -174,12 +178,13 @@ prova('roba che non è una copia: rifiutata, niente file', () => {
   assert.strictEqual(t.file.length, 0);
 });
 
-prova('si tengono le ultime 14 copie; il documento «Note leggibili» non va mai nel cestino', () => {
+prova('si tengono le copie degli ultimi 14 giorni; il documento «Note leggibili» non va mai nel cestino', () => {
   const t = caricaScript();
-  for (let i = 0; i < 17; i++) post(t.s, copiaVuota);
+  for (let i = 0; i < 17; i++) { t.s.Utilities.adesso = '2026-12-' + String(i + 1).padStart(2, '0') + ' 08.30'; post(t.s, copiaVuota); }
   const json = t.file.filter(f => /\.json$/.test(f.nome));
   assert.strictEqual(json.filter(f => !f.cestino).length, 14);
   assert.strictEqual(json.filter(f => f.cestino).length, 3);
+  assert.ok(json.filter(f => f.cestino).every(f => /2026-12-0[123]/.test(f.nome)), 'nel cestino i tre giorni più vecchi');
   const doc = t.file.filter(f => f.nome === 'Note leggibili');
   assert.strictEqual(doc.length, 1, 'un solo documento, riusato ogni volta');
   assert.strictEqual(doc[0].cestino, false);
@@ -283,8 +288,88 @@ prova('rapportino senza modello su Drive o incompleto: errore chiaro, niente fil
   const r = post(t.s, rapportinoFinto());
   assert.strictEqual(r.ok, false);
   assert.ok(/Modello rapportino economia/.test(r.errore));
+  assert.strictEqual(r.riprova, false, 'manca il modello: non serve riprovare da soli');
   assert.strictEqual(post(caricaScript({ modello: MODELLO }).s, { app: 'note', tipo: 'rapportino' }).ok, false);
   assert.strictEqual(t.file.length, 0);
+});
+
+// ---- Revisione del 15/12/2026 ----
+
+prova('tanti invii nello stesso giorno: si tiene il più recente, le copie dei giorni prima restano', () => {
+  const t = caricaScript();
+  for (let g = 1; g <= 5; g++) { t.s.Utilities.adesso = '2026-12-0' + g + ' 08.30'; post(t.s, copiaVuota); }
+  t.s.Utilities.adesso = '2026-12-06 08.30';
+  for (let i = 0; i < 20; i++) post(t.s, copiaVuota);
+  const vive = t.file.filter(f => /\.json$/.test(f.nome) && !f.cestino);
+  assert.strictEqual(vive.length, 6, '5 giorni prima + 1 di oggi');
+  const oggi = t.file.filter(f => /2026-12-06/.test(f.nome));
+  assert.strictEqual(oggi.filter(f => !f.cestino).length, 1);
+  assert.strictEqual(oggi.find(f => !f.cestino), oggi[oggi.length - 1], 'resta l\'ultima del giorno');
+});
+
+prova('errore dopo il salvataggio della copia: risposta ok con avviso (l\'app non la rimanda)', () => {
+  const t = caricaScript();
+  post(t.s, copiaVuota);
+  t.file[0].setTrashed = () => { throw new Error('Drive non risponde'); };
+  t.s.Utilities.adesso = '2026-12-12 08.30';
+  const r = post(t.s, copiaVuota);
+  assert.strictEqual(r.ok, true);
+  assert.ok(/Copie vecchie non sistemate/.test(r.avviso) || r.avviso === '', r.avviso);
+  t.s.togliVecchie = () => { throw new Error('Drive non risponde'); };
+  const r2 = post(t.s, copiaVuota);
+  assert.strictEqual(r2.ok, true);
+  assert.ok(/Copie vecchie non sistemate: Drive non risponde/.test(r2.avviso));
+});
+
+prova('note leggibili: finito il tempo, le immagini si saltano con un avviso e il testo resta', () => {
+  const t = caricaScript();
+  t.s.TEMPO_IMMAGINI = -1000; // tempo già finito
+  const r = post(t.s, copiaPiena);
+  assert.strictEqual(r.ok, true);
+  assert.ok(/senza 2 immagini/.test(r.avviso), r.avviso);
+  const doc = Object.values(t.documenti)[0];
+  assert.ok(!doc.righe.some(x => x.tipo === 'immagine'));
+  assert.ok(doc.righe.some(x => x.testo === 'Benza 240€'));
+});
+
+prova('cartella nel cestino: non si usa, se ne crea una nuova', () => {
+  const vecchia = { isTrashed: () => true, getDateCreated: () => 0, createFile() { throw new Error('usata la cartella nel cestino'); } };
+  const t = caricaScript({ cartelleVecchie: [vecchia] });
+  assert.strictEqual(post(t.s, copiaVuota).ok, true);
+  assert.strictEqual(t.cartelleCreate(), 1);
+});
+
+prova('segnaposto che manca nel modello: errore chiaro, niente PDF, copia di lavoro nel cestino', () => {
+  const t = caricaScript({ modello: MODELLO.filter(p => p !== '{m1n}' && p !== '{firmaC}') });
+  const r = post(t.s, rapportinoFinto('rap1'));
+  assert.strictEqual(r.ok, false);
+  assert.ok(/\{m1n\}/.test(r.errore) && /\{firmaC\}/.test(r.errore), r.errore);
+  assert.strictEqual(r.riprova, false, 'non serve riprovare da soli');
+  assert.strictEqual(t.file.filter(f => /\.pdf$/.test(f.nome) && !f.cestino).length, 0);
+  assert.ok(t.file.filter(f => /^\(in preparazione\)/.test(f.nome)).every(f => f.cestino));
+});
+
+prova('segnaposto vuoto che manca: nessun errore (non c\'era niente da scrivere)', () => {
+  const t = caricaScript({ modello: MODELLO.filter(p => p !== '{m4n}' && p !== '{firmaK}') });
+  assert.strictEqual(post(t.s, rapportinoFinto('rap1')).ok, true);
+});
+
+prova('rapportino rimandato con Drive rotto: il PDF di prima resta', () => {
+  const opz = { modello: MODELLO };
+  const t = caricaScript(opz);
+  assert.strictEqual(post(t.s, rapportinoFinto('rap1')).ok, true);
+  opz.driveRotto = true;
+  const r = post(t.s, rapportinoFinto('rap1'));
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.riprova, true, 'errore di Google: l\'app riprova da sola');
+  assert.strictEqual(t.file.filter(f => f.descrizione === 'rapportino rap1' && !f.cestino).length, 1);
+});
+
+prova('un rapportino alla volta: se un altro sta partendo, risposta «riprova»', () => {
+  const t = caricaScript({ modello: MODELLO, lucchettoOccupato: true });
+  const r = post(t.s, rapportinoFinto('rap1'));
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.riprova, true);
 });
 
 console.log('\n' + ok + ' prove superate');

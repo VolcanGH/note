@@ -22,7 +22,10 @@ self.addEventListener('install', function (evento) {
   // (GitHub Pages tiene i file per 10 minuti: senza questo si rischia di salvare la versione vecchia).
   evento.waitUntil(
     Promise.all(FILE_APP.map(function (file) {
-      return fetch(new Request(file, { cache: 'reload' })).then(function (risposta) {
+      // "?v=" rende l'indirizzo nuovo a ogni versione: così nemmeno la cache di GitHub può rispondere con un file vecchio
+      // (una versione mista, con pagina nuova e programma vecchio, non si installa). Si salva sotto il nome senza "?v=".
+      var nuovo = file + (file.indexOf('?') < 0 ? '?' : '&') + 'v=' + self.VERSIONE;
+      return fetch(new Request(nuovo, { cache: 'reload' })).then(function (risposta) {
         if (!risposta.ok) throw new Error('Impossibile scaricare ' + file);
         return risposta.clone().arrayBuffer().then(function (b) {
           if (!b.byteLength) throw new Error('File vuoto: ' + file);
@@ -50,7 +53,10 @@ self.addEventListener('activate', function (evento) {
 self.addEventListener('fetch', function (evento) {
   var richiesta = evento.request;
   if (richiesta.method !== 'GET') return;
-  if (new URL(richiesta.url).origin !== self.location.origin) return;
+  var indirizzo = new URL(richiesta.url);
+  if (indirizzo.origin !== self.location.origin) return;
+  // Il controllo del pulsante Riprova deve vedere il sito vero, non la copia sul telefono.
+  if (indirizzo.searchParams.has('controllo')) return;
 
   evento.respondWith(
     caches.open(NOME_CACHE)

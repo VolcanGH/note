@@ -357,6 +357,42 @@ prova('indirizzo dello script: solo app web di Google', () => {
     assert.strictEqual(M.segnaposto.length, 162);
     assert.strictEqual(new Set(M.segnaposto).size, 162);
   });
+
+  // Revisione del 15/12/2026
+  prova('graffe scritte nei campi: diventano tonde (lo script le scambierebbe per segnaposto)', () => {
+    const r = L.nuovoRapportino(new Date(2026, 11, 15).getTime());
+    r.campi.via = 'Via {a01} n.3';
+    r.campi.manodopera[0].note = 'Rif. {B2}';
+    r.campi.descrizione = 'Vedi {d02}';
+    const v = L.campiPerModello(r);
+    assert.strictEqual(v.via, 'Via (a01) n.3');
+    assert.strictEqual(v.m1x, 'Rif. (B2)');
+    assert.strictEqual(v.d01, 'Vedi (d02)');
+  });
+
+  prova('rapportino incompleto (da una copia vecchia): i campi che mancano escono vuoti, niente errori', () => {
+    const r = L.nuovoRapportino(new Date(2026, 11, 15).getTime());
+    delete r.campi.magazzino;
+    r.campi.ddt = null;
+    const v = L.campiPerModello(r);
+    assert.strictEqual(v.g01d, undefined);
+    assert.strictEqual(v.m1o, '');
+  });
 }
+
+prova('copia malformata: niente eccezioni, i depositi strani diventano vuoti', () => {
+  const letta = L.leggiCopia(JSON.stringify({ app: 'note', versione: 1, rapide: [], lunghe: [], cartelle: 'x', rapportini: {}, foto: 5 }));
+  assert.ok(letta.ok);
+  assert.deepStrictEqual([letta.dati.cartelle, letta.dati.rapportini, letta.dati.foto], [[], [], []]);
+});
+
+prova('ripristino: i rapportini del telefono restano, di ognuno si tiene il più recente', () => {
+  const telefono = [{ id: 'a', modificato: 10, campi: {} }, { id: 'b', modificato: 50, campi: {} }];
+  const copia = [{ id: 'a', modificato: 20, campi: {} }, { id: 'b', modificato: 40, campi: {} }, { id: 'c', modificato: 5, campi: {} }];
+  const uniti = L.unisciRapportini(telefono, copia);
+  const per = Object.fromEntries(uniti.map(r => [r.id, r.modificato]));
+  assert.deepStrictEqual(per, { a: 20, b: 50, c: 5 });
+  assert.strictEqual(L.unisciRapportini(telefono, []).length, 2, 'copia vecchia senza rapportini: non si cancellano');
+});
 
 console.log('\n' + ok + ' prove superate');

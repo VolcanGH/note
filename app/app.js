@@ -141,48 +141,115 @@
     if (i >= 0) lista[i] = oggetto; else lista.push(oggetto);
   }
 
+  // Scrittura nell'archivio. Se non riesce (per esempio telefono senza spazio) ci si segna CHE COSA va riscritto
+  // e si riprova da soli (tornando sull'app e dopo ogni salvataggio riuscito), scrivendo sempre la versione
+  // attuale in memoria: una versione vecchia non può mai finire sopra una nuova.
+  // Ogni scrittura ha un numero progressivo: riesce la n → è a posto tutto quello fallito prima di n.
+  var daRisalvare = {};   // 'deposito/id' → numero della scrittura fallita
+  var fotoInSospeso = {}; // id → immagine: foto che l'archivio ha rifiutato, da riscrivere
+  var numeroScrittura = 0;
+
+  function scrivi(deposito, oggetto) {
+    var chiave = deposito + '/' + oggetto.id, n = ++numeroScrittura;
+    return Archivio.salva(deposito, oggetto).then(function () {
+      if (daRisalvare[chiave] !== undefined && daRisalvare[chiave] <= n) delete daRisalvare[chiave];
+      riprovaSalvataggi();
+      return true;
+    }, function (e) {
+      if (!(daRisalvare[chiave] > n)) daRisalvare[chiave] = n;
+      erroreArchivio(e);
+      return false;
+    });
+  }
+
+  function togliDaRisalvare(deposito, id) { delete daRisalvare[deposito + '/' + id]; }
+
+  // La versione di adesso di quello che va riscritto (null = nel frattempo è stato eliminato).
+  function versioneAttuale(deposito, id) {
+    if (deposito === 'impostazioni') return id === 'copia' ? Object.assign({ id: 'copia' }, copia) : null;
+    return trova(stato[deposito] || [], id);
+  }
+
+  var riprovaInCorso = false;
+  function riprovaSalvataggi() {
+    var chiavi = Object.keys(daRisalvare), foto = Object.keys(fotoInSospeso);
+    if ((!chiavi.length && !foto.length) || riprovaInCorso) return;
+    riprovaInCorso = true;
+    var lavori = foto.map(function (id) {
+      var usata = stato.lunghe.some(function (n) { return Logica.fotoUsate(n.html).indexOf(id) >= 0; });
+      if (!usata) { delete fotoInSospeso[id]; return null; }
+      var img = fotoInSospeso[id];
+      // In fila con le note lunghe: così non può arrivare dopo che la foto è stata tolta e buttata.
+      return inCoda(function () {
+        var ancora = stato.lunghe.some(function (n) { return Logica.fotoUsate(n.html).indexOf(id) >= 0; });
+        if (!ancora) { delete fotoInSospeso[id]; return; }
+        return Archivio.salva('foto', { id: id, immagine: img }).then(function () { if (fotoInSospeso[id] === img) delete fotoInSospeso[id]; });
+      });
+    }).concat(chiavi.map(function (k) {
+      var i = k.indexOf('/'), deposito = k.slice(0, i), id = k.slice(i + 1);
+      var x = versioneAttuale(deposito, id);
+      if (!x) { delete daRisalvare[k]; return null; }
+      // Le note lunghe passano dalla loro fila, così restano in ordine con gli altri salvataggi.
+      return deposito === 'lunghe' ? inCoda(function () { return scrivi('lunghe', x); }) : scrivi(deposito, x);
+    }));
+    Promise.all(lavori).catch(function (e) { console.error(e); }).then(function () { riprovaInCorso = false; });
+  }
+
   function salvaRapida(nota) {
     metti(stato.rapide, nota);
     disegnaRapide();
-    return Archivio.salva('rapide', nota).catch(erroreArchivio);
+    return scrivi('rapide', nota);
   }
 
   function eliminaRapida(id) {
     stato.rapide = stato.rapide.filter(function (r) { return r.id !== id; });
+    togliDaRisalvare('rapide', id);
     disegnaRapide();
     return Archivio.elimina('rapide', id).catch(erroreArchivio);
+  }
+
+  // Le note lunghe si scrivono in fila, una dopo l'altra: un salvataggio partito dopo non può essere
+  // superato da uno partito prima (le foto si scrivono prima della nota e ci mettono un po').
+  // Ogni lavoro gestisce i suoi errori; la fila va avanti comunque. Il risultato dice al chiamante com'è andata.
+  var codaLunghe = Promise.resolve();
+  function inCoda(fai) {
+    var lavoro = codaLunghe.then(fai);
+    codaLunghe = lavoro.catch(function (e) { console.error(e); });
+    return lavoro;
   }
 
   function salvaLunga(nota) {
     metti(stato.lunghe, nota);
     disegnaLunghe();
-    return Archivio.salva('lunghe', nota).catch(erroreArchivio);
+    return inCoda(function () { return scrivi('lunghe', nota); });
   }
 
   // Con la nota se ne vanno anche le sue foto.
   function eliminaLunga(id) {
     var nota = trova(stato.lunghe, id);
     stato.lunghe = stato.lunghe.filter(function (n) { return n.id !== id; });
+    togliDaRisalvare('lunghe', id);
     disegnaLunghe();
-    return Archivio.elimina('lunghe', id).then(function () {
-      if (nota) Logica.fotoUsate(nota.html).forEach(function (f) { Archivio.elimina('foto', f).catch(erroreArchivio); });
-    }).catch(erroreArchivio);
+    return inCoda(function () {
+      return Archivio.elimina('lunghe', id).then(function () {
+        if (nota) return Promise.all(Logica.fotoUsate(nota.html).map(function (f) { return Archivio.elimina('foto', f); }));
+      }).catch(erroreArchivio);
+    });
   }
 
   function salvaCartella(c) {
     metti(stato.cartelle, c);
     disegnaLunghe();
     disegnaCassetto();
-    return Archivio.salva('cartelle', c).catch(erroreArchivio);
+    return scrivi('cartelle', c);
   }
 
   // Le note della cartella eliminata restano, senza cartella.
   function eliminaCartella(id) {
     stato.cartelle = stato.cartelle.filter(function (c) { return c.id !== id; });
+    togliDaRisalvare('cartelle', id);
     stato.lunghe.filter(function (n) { return n.cartella === id; }).forEach(function (n) {
-      var c = Object.assign({}, n, { cartella: null });
-      metti(stato.lunghe, c);
-      Archivio.salva('lunghe', c).catch(erroreArchivio);
+      salvaLunga(Object.assign({}, n, { cartella: null }));
     });
     if (stato.filtro === id) scegliFiltro('tutte');
     disegnaLunghe();
@@ -190,9 +257,15 @@
     return Archivio.elimina('cartelle', id).catch(erroreArchivio);
   }
 
+  // Avviso al massimo una volta al minuto (i tentativi ripetuti non devono riempire lo schermo di finestre).
+  var ultimoAvvisoArchivio = 0;
   function erroreArchivio(e) {
     console.error(e);
-    alert('Non sono riuscito a salvare sul telefono. Chiudi e riapri l\'app.');
+    if (Date.now() - ultimoAvvisoArchivio < 60000) return;
+    ultimoAvvisoArchivio = Date.now();
+    var pieno = e && e.name === 'QuotaExceededError';
+    alert('Non sono riuscito a salvare sul telefono' + (pieno ? ': la memoria è piena' : '') +
+      '. Non chiudere l\'app: ' + (pieno ? 'libera un po\' di spazio, ' : '') + 'riprovo da solo tornando sull\'app.');
   }
 
   function scegliFiltro(filtro) {
@@ -356,8 +429,8 @@
   }
 
   function finisciScheda() {
-    if (!stato.scheda) return;
-    var originale = stato.scheda.originale;
+    var s = stato.scheda;
+    if (!s) return;
     var testo = $('scheda-testo').value;
     var sotto = leggiSchedaSotto();
     var scarta = stato.scarta;
@@ -365,14 +438,23 @@
     stato.scarta = false;
     $('scheda').hidden = true;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (scarta) return;
+    if (!scarta) salvaScheda(s, testo, sotto);
+  }
 
-    var base = originale || Logica.nuovaRapida('', []);
+  // Salva la nota rapida aperta: alla chiusura, e anche uscendo dall'app con la scheda aperta.
+  // Dopo il primo salvataggio la nota tiene il suo id (niente doppioni ai salvataggi successivi).
+  function salvaScheda(s, testo, sotto) {
+    var base = s.originale || Logica.nuovaRapida('', []);
     var nuova = Logica.aggiornaRapida(base, testo, sotto);
     // Tutto cancellato: una nota nuova non si crea, una vecchia resta com'era (per eliminarla c'è il cestino).
-    if (!nuova) return;
-    if (originale && Logica.ugualiRapide(originale, nuova)) return;
-    if (!originale) nuova.creata = Date.now();
+    // Se però era nata in questa apertura (salvata uscendo dall'app) si toglie.
+    if (!nuova) {
+      if (s.nataOra && s.originale) { var id = s.originale.id; s.originale = null; s.nataOra = false; eliminaRapida(id); }
+      return;
+    }
+    if (s.originale && Logica.ugualiRapide(s.originale, nuova)) return;
+    if (!s.originale) { nuova.creata = Date.now(); s.nataOra = true; }
+    s.originale = nuova;
     salvaRapida(nuova);
   }
 
@@ -434,8 +516,10 @@
       cartella: nota ? (trova(stato.cartelle, nota.cartella) ? nota.cartella : null) : cartellaIniziale(),
       disegni: JSON.parse(JSON.stringify((nota && nota.disegni) || {})),
       fotoNuove: {},   // foto aggiunte adesso: { id: immagine } — vanno nell'archivio solo al salvataggio
+      fotoSalvate: {}, // foto di questa nota che sono nell'archivio: { id: true }
       url: {}          // indirizzi temporanei delle foto mostrate, da liberare alla chiusura
     };
+    if (nota) Logica.fotoUsate(nota.html).forEach(function (id) { stato.editor.fotoSalvate[id] = true; });
     stato.scarta = false;
     $('editor-titolo').value = nota ? nota.titolo : '';
     $('editor-testo').innerHTML = nota ? nota.html : '';
@@ -462,25 +546,64 @@
     $('editor-testo').innerHTML = ''; // libera le foto mostrate
     Object.keys(e.url).forEach(function (id) { URL.revokeObjectURL(e.url[id]); });
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (scarta) return;
+    var idPrima = e.originale ? e.originale.id : null;
+    if (!scarta) salvaEditor(e, titolo, html);
+    var idNota = (e.originale && e.originale.id) || idPrima;
 
+    // Le foto scritte nell'archivio che la nota non usa più (tolte, o nota eliminata) si buttano,
+    // in fila dopo il salvataggio della nota. Si tengono quelle che la nota salvata nell'archivio usa ancora
+    // (per esempio se il salvataggio o l'eliminazione della nota non è riuscito).
+    var usate = {};
+    if (!scarta && e.originale) Logica.fotoUsate(e.originale.html).forEach(function (id) { usate[id] = true; });
+    inCoda(function () {
+      var butta = function (salvata) {
+        if (salvata) Logica.fotoUsate(salvata.html).forEach(function (id) { usate[id] = true; });
+        var via = Object.keys(e.fotoSalvate).filter(function (id) { return !usate[id]; });
+        return Promise.all(via.map(function (id) { return Archivio.elimina('foto', id); }));
+      };
+      return idNota ? Archivio.uno('lunghe', idNota).then(butta) : butta(null);
+    });
+    riprovaSalvataggi(); // foto rimaste indietro: si riprova adesso, non solo al prossimo salvataggio
+  }
+
+  // Salva la nota lunga aperta: alla chiusura, e anche uscendo dall'app con la nota aperta.
+  // Prima le foto nuove, poi la nota. Se una foto non entra la nota si salva lo stesso: il testo non si perde mai.
+  function salvaEditor(e, titolo, html) {
     var base = e.originale || Logica.nuovaLunga(e.cartella);
     var nuova = Logica.aggiornaLunga(base, titolo, html, e.cartella, undefined, e.disegni);
-    if (!nuova) return; // vuota: una nuova non si crea, una vecchia resta com'era
-    if (e.originale && Logica.ugualiLunghe(e.originale, nuova)) return;
-    if (!e.originale) nuova.creata = nuova.modificata = Date.now();
-    // Prima le foto nuove nell'archivio, poi la nota: così la nota non punta mai a una foto che non c'è.
-    var foto = Logica.fotoDaSistemare(e.originale ? e.originale.html : '', nuova.html);
-    Promise.all(foto.nuove.filter(function (id) { return e.fotoNuove[id]; }).map(function (id) {
-      return Archivio.salva('foto', { id: id, immagine: e.fotoNuove[id] });
-    })).then(function () {
-      metti(stato.lunghe, nuova);
-      disegnaLunghe();
-      return Archivio.salva('lunghe', nuova);
-    }).then(function () {
-      // Le foto tolte dalla nota si buttano solo quando la nota nuova è salvata davvero.
-      foto.tolte.forEach(function (id) { Archivio.elimina('foto', id).catch(erroreArchivio); });
-    }).catch(erroreArchivio);
+    if (!nuova) {
+      // Vuota: una nuova non si crea, una vecchia resta com'era. Se era nata in questa apertura si toglie.
+      if (e.nataOra && e.originale) { var id = e.originale.id; e.originale = null; e.nataOra = false; eliminaLunga(id); }
+      return;
+    }
+    // Le foto della nota non ancora nell'archivio (anche quelle che l'ultima volta non sono entrate).
+    var nuoveFoto = Logica.fotoUsate(nuova.html).filter(function (id) { return e.fotoNuove[id] && !e.fotoSalvate[id]; });
+    if (e.originale && Logica.ugualiLunghe(e.originale, nuova) && !nuoveFoto.length) return;
+    if (!e.originale) { nuova.creata = nuova.modificata = Date.now(); e.nataOra = true; }
+    e.originale = nuova;
+    metti(stato.lunghe, nuova);
+    disegnaLunghe();
+    inCoda(function () {
+      var perse = 0;
+      return Promise.all(nuoveFoto.map(function (id) {
+        var img = e.fotoNuove[id];
+        return Archivio.salva('foto', { id: id, immagine: img }).then(function () {
+          e.fotoSalvate[id] = true;
+          delete fotoInSospeso[id];
+        }, function (err) {
+          // Si tiene l'immagine da parte (anche dopo la chiusura della nota) e si riprova da soli.
+          console.error(err);
+          fotoInSospeso[id] = img;
+          e.fotoSalvate[id] = true; // una volta scritta, è dell'archivio: se poi la si toglie va buttata
+          perse++;
+        });
+      })).then(function () {
+        return scrivi('lunghe', nuova);
+      }).then(function (testoSalvato) {
+        if (perse && testoSalvato) alert((perse === 1 ? 'Una foto non è stata salvata' : perse + ' foto non sono state salvate') +
+          ' (la memoria del telefono potrebbe essere piena): riprovo da solo. Il testo è salvato.');
+      });
+    });
   }
 
   function aggiornaGrassetto() {
@@ -614,7 +737,7 @@
   tela.addEventListener('pointerdown', function (e) {
     if (!stato.disegno || corrente) return; // un dito solo alla volta
     e.preventDefault();
-    tela.setPointerCapture(e.pointerId);
+    try { tela.setPointerCapture(e.pointerId); } catch (err) { /* dito già alzato: il tratto va avanti lo stesso */ }
     var s = stato.strumento;
     corrente = { colore: s.colore, spessore: s.gomma ? 22 : s.spessore, gomma: s.gomma, punti: [punto(e)], dito: e.pointerId };
     richiediFotogramma();
@@ -681,13 +804,20 @@
     stato.disegno = null;
     $('foglio').hidden = true;
     if (d.scarta) return;
+    applicaDisegno(d, w, h, false);
+  }
+
+  // Mette il disegno nella nota. "resta" = il foglio rimane aperto (si sta uscendo dall'app):
+  // il disegno entra nella nota per essere salvato, e alla chiusura si aggiorna lo stesso blocco.
+  function applicaDisegno(d, w, h, resta) {
     var lim = Logica.limitiVerticali(d.tratti, h, 16);
-    if (!lim) {
-      if (d.img) togliBlocco(d.img);
+    // Esporta '' anche se è stato cancellato tutto con la gomma: è un foglio vuoto.
+    var png = lim ? Tela.esporta(d.tratti, w, lim.y0, lim.y1, Math.min(2, window.devicePixelRatio || 1)) : '';
+    if (!png) {
+      if (!resta && d.img) togliBlocco(d.img);
       return;
     }
-    var png = Tela.esporta(d.tratti, w, lim.y0, lim.y1, Math.min(2, window.devicePixelRatio || 1));
-    stato.editor.disegni[d.id] = { l: w, tratti: d.tratti };
+    stato.editor.disegni[d.id] = { l: w, tratti: JSON.parse(JSON.stringify(d.tratti)) };
     if (d.img) d.img.src = png;
     else {
       var img = document.createElement('img');
@@ -695,6 +825,8 @@
       img.dataset.disegno = d.id;
       img.alt = 'Disegno';
       inserisciBlocco(img, 'blocco-disegno', d.range, null);
+      d.img = img;
+      d.range = null;
     }
   }
 
@@ -757,12 +889,13 @@
   function aggiungiFoto(files) {
     var e = stato.editor;
     if (!e || !files.length) return;
-    var range = rangeFoto, dopo = null, saltate = 0;
+    var range = rangeFoto, dopo = null, saltate = 0, fuori = 0;
     rangeFoto = null;
     files.reduce(function (catena, file) {
       return catena.then(function () {
+        if (stato.editor !== e) { fuori++; return; } // nota chiusa prima che la foto fosse pronta
         return rimpicciolisci(file).then(function (immagine) {
-          if (stato.editor !== e) return;
+          if (stato.editor !== e) { fuori++; return; }
           var id = Logica.nuovoId();
           e.fotoNuove[id] = immagine;
           var img = document.createElement('img');
@@ -774,6 +907,8 @@
       });
     }, Promise.resolve()).then(function () {
       if (saltate) alert(saltate === 1 ? 'Una foto non si è potuta aprire.' : saltate + ' foto non si sono potute aprire.');
+      if (fuori) alert((fuori === 1 ? 'Una foto non è entrata' : fuori + ' foto non sono entrate') +
+        ' nella nota: è stata chiusa prima che fossero pronte. Riapri la nota e aggiungile di nuovo.');
     });
   }
 
@@ -793,11 +928,12 @@
   var copia = { indirizzo: '', ultima: 0, errore: '', erroreQuando: 0, avviso: '' };
   var copiaInCorso = false;
   var ultimoTentativoAutomatico = 0;
-  var ATTESA_INVIO = 120000; // 2 minuti: con tante foto la copia è grossa
+  var ATTESA_INVIO = 120000; // 2 minuti per il PDF di un rapportino
+  var ATTESA_COPIA = 330000; // 5 minuti e mezzo per la copia: fino a 45 MB e «Note leggibili» con le foto (Google arriva a 6)
   var MASSIMO_COPIA = 45 * 1024 * 1024; // Google accetta al massimo circa 50 MB per volta
 
   function salvaImpCopia() {
-    return Archivio.salva('impostazioni', Object.assign({ id: 'copia' }, copia)).catch(erroreArchivio);
+    return scrivi('impostazioni', Object.assign({ id: 'copia' }, copia));
   }
 
   function quante(n, una, tante) { return n + ' ' + (n === 1 ? una : tante); }
@@ -859,7 +995,7 @@
     copiaInCorso = true;
     disegnaImpostazioni();
     var controllo = new AbortController();
-    var timer = setTimeout(function () { controllo.abort(); }, ATTESA_INVIO);
+    var timer = setTimeout(function () { controllo.abort(); }, ATTESA_COPIA);
     return preparaFileCopia().then(function (corpo) {
       if (corpo.length > MASSIMO_COPIA) throw new Error('la copia supera i 45 MB che Google accetta.');
       // "text/plain" apposta: così il browser non fa la richiesta preliminare che Google non gestisce.
@@ -935,18 +1071,27 @@
       var letta = Logica.leggiCopia(testo);
       if (!letta.ok) { disegnaImpostazioni({ testo: letta.errore, ambra: true }); return; }
       var d = letta.dati;
-      chiedi({ testo: 'Ripristinare la copia' + (d.creata ? ' di ' + dataLeggibile(d.creata) : '') + '? Le note di adesso vengono sostituite.', si: 'Ripristina' }, function () {
+      chiedi({ testo: 'Ripristinare la copia' + (d.creata ? ' di ' + dataLeggibile(d.creata) : '') +
+        '? Le note di adesso vengono sostituite. I rapportini restano: di ognuno si tiene la versione più recente.', si: 'Ripristina' }, function () {
         disegnaImpostazioni({ testo: 'Ripristino in corso…' });
+        var rapportini;
         Promise.all(d.foto.map(function (f) {
           return fetch('data:' + (f.tipo || 'image/jpeg') + ';base64,' + f.dati).then(function (r) { return r.blob(); })
             .then(function (b) { return { id: f.id, immagine: b }; });
         })).then(function (foto) {
-          return Archivio.ripristina({ rapide: d.rapide, lunghe: d.lunghe, cartelle: d.cartelle, rapportini: d.rapportini, foto: foto });
+          // Prima finiscono i salvataggi in corso, poi il ripristino: così niente di vecchio arriva dopo.
+          return inCoda(function () {
+            // I rapportini fatti dopo la copia non si perdono (unione calcolata adesso, con gli stati più recenti).
+            rapportini = Logica.unisciRapportini(stato.rapportini, d.rapportini);
+            return Archivio.ripristina({ rapide: d.rapide, lunghe: d.lunghe, cartelle: d.cartelle, rapportini: rapportini, foto: foto });
+          });
         }).then(function () {
+          daRisalvare = {};
+          fotoInSospeso = {};
           stato.rapide = d.rapide;
           stato.lunghe = d.lunghe;
           stato.cartelle = d.cartelle;
-          stato.rapportini = d.rapportini;
+          stato.rapportini = rapportini;
           disegna();
           disegnaImpostazioni({ testo: 'Copia ripristinata: ' + quante(d.lunghe.length, 'nota', 'note') + ' e ' + quante(d.rapide.length, 'nota rapida', 'note rapide') + '.' });
         }).catch(function (e) {
@@ -955,6 +1100,9 @@
         });
         return 1;
       });
+    }).catch(function (e) {
+      console.error(e);
+      disegnaImpostazioni({ testo: 'Il file non si riesce a leggere (se è su Drive, serve la rete). Niente è cambiato.', ambra: true });
     });
   }
 
@@ -1001,11 +1149,12 @@
   function salvaRapportino(r) {
     metti(stato.rapportini, r);
     disegnaEconomie();
-    return Archivio.salva('rapportini', r).catch(erroreArchivio);
+    return scrivi('rapportini', r);
   }
 
   function eliminaRapportino(id) {
     stato.rapportini = stato.rapportini.filter(function (r) { return r.id !== id; });
+    togliDaRisalvare('rapportini', id);
     disegnaEconomie();
     return Archivio.elimina('rapportini', id).catch(erroreArchivio);
   }
@@ -1208,6 +1357,7 @@
   function statoModuloDaRapportino(r) {
     if (r.stato === 'inviato') statoModulo('PDF su Drive' + (r.nomeFile ? ': ' + r.nomeFile : '') + '.', 'verde');
     else if (r.stato === 'in-attesa') statoModulo('PDF in attesa' + (r.errore ? ' (' + r.errore + ')' : '') + ': parte da solo quando c\'è rete.', 'ambra');
+    else if (r.errore) statoModulo('PDF non creato: ' + r.errore + '.', 'ambra');
     else statoModulo('');
   }
 
@@ -1257,7 +1407,7 @@
     if (!s || !p) return;
     scriviPercorso(s.r.campi, p, e.target.value);
     // Un avviso di prima («Manca il cantiere»…) sparisce appena si riprende a scrivere.
-    if (s.r.stato !== 'in-attesa' && $('modulo-stato').classList.contains('ambra')) statoModuloDaRapportino(s.r);
+    if (s.r.stato !== 'in-attesa' && $('modulo-stato').classList.contains('ambra')) { s.r.errore = ''; statoModuloDaRapportino(s.r); }
     if (p === 'descrizione') controllaDescrizione();
     salvaModuloPresto();
   });
@@ -1275,13 +1425,19 @@
       aggiornaRapportino(id, { errore: 'manca l\'indirizzo dello script' });
       return Promise.resolve(false);
     }
+    var partenza = r.modificato, corpo, cambiato = false;
+    try {
+      corpo = JSON.stringify({
+        app: 'note', tipo: 'rapportino', id: r.id, nomeFile: Logica.nomeFileRapportino(r),
+        campi: Logica.campiPerModello(r),
+        firme: { compilatore: base64Png(r.firme && r.firme.compilatore), cliente: base64Png(r.firme && r.firme.cliente) }
+      });
+    } catch (err) {
+      console.error(err);
+      aggiornaRapportino(id, { stato: 'bozza', errore: 'dati del rapportino non leggibili (' + err.message + ')' });
+      return Promise.resolve(false);
+    }
     inInvio[id] = true;
-    var partenza = r.modificato;
-    var corpo = JSON.stringify({
-      app: 'note', tipo: 'rapportino', id: r.id, nomeFile: Logica.nomeFileRapportino(r),
-      campi: Logica.campiPerModello(r),
-      firme: { compilatore: base64Png(r.firme.compilatore), cliente: base64Png(r.firme.cliente) }
-    });
     var controllo = new AbortController();
     var timer = setTimeout(function () { controllo.abort(); }, ATTESA_INVIO);
     return fetch(copia.indirizzo, {
@@ -1291,15 +1447,24 @@
       if (!risp.ok) throw new Error('Google ha risposto con l\'errore ' + risp.status);
       return risp.json().catch(function () { throw new Error('lo script non ha risposto come previsto'); });
     }).then(function (j) {
-      if (!j || !j.ok) throw new Error((j && j.errore) || 'lo script ha rifiutato il rapportino');
+      if (!j || !j.ok) {
+        // Lo script ha risposto ma non ha fatto il PDF (es. manca il modello): riprovare da soli non serve.
+        var rifiuto = new Error((j && j.errore) || 'lo script ha rifiutato il rapportino');
+        rifiuto.rifiuto = !!j && j.riprova === false; // solo se lo script dice «non riprovare»; altrimenti resta in attesa
+        throw rifiuto;
+      }
+      // Una modifica non ancora salvata (si salva mezzo secondo dopo l'ultimo tasto) si salva adesso, per contarla.
+      if (stato.rapportino && stato.rapportino.r.id === id && stato.rapportino.timer) salvaModuloOra();
       var adesso = trova(stato.rapportini, id);
-      var cambiato = adesso && adesso.modificato > partenza; // modificato mentre partiva: va rifatto
-      aggiornaRapportino(id, { stato: cambiato ? 'bozza' : 'inviato', inviato: Date.now(), nomeFile: j.nome || '', url: j.url || '', errore: '' });
+      // Modificato mentre partiva: il PDF ha i dati vecchi, riparte da solo con quelli nuovi.
+      cambiato = !!adesso && adesso.modificato > partenza;
+      aggiornaRapportino(id, { stato: cambiato ? 'in-attesa' : 'inviato', inviato: Date.now(), nomeFile: j.nome || '', url: j.url || '', errore: '' });
       return true;
     }).catch(function (e) {
       var msg = e && e.name === 'AbortError' ? 'Google non ha risposto in tempo' :
         (e && e.message === 'Failed to fetch' ? 'niente rete' : String(e && e.message || e));
-      aggiornaRapportino(id, { errore: msg });
+      // Senza rete o senza risposta resta in attesa e riparte da solo; un rifiuto dello script torna bozza con il motivo.
+      aggiornaRapportino(id, e && e.rifiuto ? { stato: 'bozza', errore: msg } : { errore: msg });
       return false;
     }).then(function (ok) {
       clearTimeout(timer);
@@ -1308,19 +1473,31 @@
         $('btn-pdf').disabled = false;
         statoModuloDaRapportino(trova(stato.rapportini, id) || stato.rapportino.r);
       }
+      if (cambiato) { rilancia = true; setTimeout(inviaRapportiniInAttesa, 1000); }
       return ok;
     });
   }
 
   // I rapportini in attesa partono uno alla volta (all'apertura, tornando sull'app, quando torna la rete).
+  // Un errore su un rapportino non blocca gli altri; chi nel frattempo è già partito o è tornato bozza si salta.
   var invioInCorso = false;
+  var rilancia = false; // un rapportino è tornato in attesa durante la fila: si rifà un giro alla fine
   function inviaRapportiniInAttesa() {
     if (invioInCorso || !copia.indirizzo || navigator.onLine === false) return;
     var attesa = stato.rapportini.filter(function (r) { return r.stato === 'in-attesa' && !inInvio[r.id]; });
     if (!attesa.length) return;
     invioInCorso = true;
-    attesa.reduce(function (catena, r) { return catena.then(function () { return inviaRapportino(r.id); }); }, Promise.resolve())
-      .then(function () { invioInCorso = false; });
+    rilancia = false;
+    attesa.reduce(function (catena, r) {
+      return catena.then(function () {
+        var ora = trova(stato.rapportini, r.id);
+        if (!ora || ora.stato !== 'in-attesa' || inInvio[r.id]) return;
+        return inviaRapportino(r.id);
+      }).catch(function (e) { console.error(e); });
+    }, Promise.resolve()).then(function () {
+      invioInCorso = false;
+      if (rilancia) { rilancia = false; setTimeout(inviaRapportiniInAttesa, 1000); }
+    });
   }
   window.addEventListener('online', function () { setTimeout(inviaRapportiniInAttesa, 2000); });
 
@@ -1332,7 +1509,7 @@
   function apriFirma(chi) {
     if (!stato.rapportino) return;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    firma = { chi: chi, tratti: [], corrente: null };
+    firma = { chi: chi, tratti: [], corrente: null, cancellata: false };
     $('firma-titolo').textContent = chi === 'compilatore' ? 'Firma del compilatore' : 'Firma del cliente';
     $('firma-foglio').hidden = false;
     apriLivello(function () { $('firma-foglio').hidden = true; firma = null; });
@@ -1369,7 +1546,7 @@
   telaFirma.addEventListener('pointerdown', function (e) {
     if (!firma || firma.corrente) return;
     e.preventDefault();
-    telaFirma.setPointerCapture(e.pointerId);
+    try { telaFirma.setPointerCapture(e.pointerId); } catch (err) { /* dito già alzato */ }
     firma.corrente = { colore: '#1A1A1A', spessore: 3, gomma: false, punti: [puntoFirma(e)], dito: e.pointerId };
     disegnaFirma();
   });
@@ -1713,13 +1890,16 @@
     'firma-cancella': function () {
       if (!firma) return;
       firma.tratti = [];
+      firma.cancellata = true;
       disegnaFirma();
     },
 
     'firma-salva': function () {
       var s = stato.rapportino;
       if (!firma || !s) return;
-      s.r.firme[firma.chi] = immagineFirma(firma.tratti); // vuota = firma tolta
+      // La tela si apre sempre vuota: Salva senza aver disegnato né cancellato lascia la firma che c'era.
+      if (!firma.tratti.length && !firma.cancellata) { chiudiLivelli(1); return; }
+      s.r.firme[firma.chi] = immagineFirma(firma.tratti); // vuota (dopo Cancella) = firma tolta
       mostraFirme();
       salvaModuloOra();
       chiudiLivelli(1);
@@ -1907,10 +2087,33 @@
   $('imp-indirizzo').addEventListener('input', function () { if (!$('imp-avviso').hidden) leggiIndirizzo(); });
   $('imp-indirizzo').addEventListener('change', leggiIndirizzo);
 
-  // Tornando all'app (dopo ore o giorni in sottofondo) si controlla se è ora della copia.
+  // Uscendo dall'app (Home, un'altra app, la fotocamera) si salva quello che è aperto, senza chiuderlo:
+  // se Android chiude Chrome in sottofondo, al ritorno non manca niente.
+  function salvaAperte() {
+    try {
+      var d = stato.disegno;
+      if (d && stato.editor && !d.scarta && !stato.scarta) {
+        applicaDisegno(d, d.l || tela.clientWidth, $('foglio-area').clientHeight || tela.clientHeight, true);
+      }
+      if (stato.editor && !stato.scarta) salvaEditor(stato.editor, $('editor-titolo').value, pulisciHtml($('editor-testo').innerHTML));
+      if (stato.scheda && !stato.scarta) salvaScheda(stato.scheda, $('scheda-testo').value, leggiSchedaSotto());
+      if (stato.rapportino && stato.rapportino.timer) salvaModuloOra();
+    } catch (e) { console.error(e); }
+  }
+
+  // Tornando all'app (dopo ore o giorni in sottofondo): salvataggi rimasti indietro, copia, rapportini, versione nuova.
+  var ultimoControlloVersione = Date.now();
   document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible') { copiaQuandoLibero(8000); setTimeout(inviaRapportiniInAttesa, 3000); }
+    if (document.visibilityState === 'hidden') { salvaAperte(); return; }
+    riprovaSalvataggi();
+    copiaQuandoLibero(8000);
+    setTimeout(inviaRapportiniInAttesa, 3000);
+    if (navigator.serviceWorker && Date.now() - ultimoControlloVersione > 60 * 60 * 1000) {
+      ultimoControlloVersione = Date.now();
+      navigator.serviceWorker.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {});
+    }
   });
+  window.addEventListener('pagehide', salvaAperte);
 
   $('scheda-testo').addEventListener('input', function () {
     // Alcune tastiere Android non mandano il tasto Invio come evento: arriva come "a capo" nel testo.
@@ -1966,10 +2169,18 @@
   });
 
   function avvia() {
-    // Una pagina ricaricata con un livello aperto riparte pulita.
-    if (history.state && history.state.livello) history.replaceState(null, '');
+    // Una pagina ricaricata con dei livelli aperti riparte pulita: si torna alla voce base della cronologia
+    // (le voci dei livelli vecchi restano avanti e il primo livello aperto le cancella).
+    var vecchi = history.state && history.state.livello;
+    if (vecchi) history.go(-vecchi);
     disegnaTab();
+    var archivioLento = setTimeout(function () {
+      if (self.mostraGuasto) self.mostraGuasto('L\'archivio delle note non risponde (forse un\'altra finestra dell\'app è aperta).');
+    }, 10000);
     Promise.all([Archivio.tutte('rapide'), Archivio.tutte('lunghe'), Archivio.tutte('cartelle'), Archivio.tutte('rapportini')]).then(function (r) {
+      clearTimeout(archivioLento);
+      var g = document.getElementById('guasto');
+      if (g && self.NOTE_AVVIATA) g.remove(); // l'archivio ha risposto in ritardo: l'avviso non serve più
       stato.rapide = r[0] || [];
       stato.lunghe = r[1] || [];
       stato.cartelle = r[2] || [];
@@ -1977,6 +2188,7 @@
       setTimeout(inviaRapportiniInAttesa, 6000); // PDF rimasti indietro senza rete
       disegna();
     }).catch(function (e) {
+      clearTimeout(archivioLento);
       console.error(e);
       // Avviso a tutto schermo (si vede in qualunque scheda), con il motivo e Riprova.
       if (self.mostraGuasto) self.mostraGuasto('Archivio delle note non aperto: ' + ((e && (e.name + ' ' + e.message)) || e));

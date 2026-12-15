@@ -27,8 +27,10 @@
         ['logica.js', function () { return !!self.Logica; }],
         ['db.js', function () { return !!self.Archivio; }],
         ['disegno.js', function () { return !!self.Tela; }],
-        ['app.js', function () { return !!self.NOTE_AVVIATA; }]
+        ['app.js', avviata]
       ];
+      // Partita: lo dice app.js; un app.js di una versione vecchia (che non lo dice) si riconosce dalla scheda disegnata.
+      function avviata() { return !!self.NOTE_AVVIATA || (!self.NOTE_INIZIO && !!document.querySelector('.tab.attiva')); }
       function stileOk() { return !!getComputedStyle(document.documentElement).getPropertyValue('--fondo').trim(); }
       // Il testo di un file dalla copia più recente sul telefono che lo ha intero.
       function daCopia(file) {
@@ -65,10 +67,9 @@
             '<p style="margin:30px 0 6px;color:#7A7A7A;font-size:13px">Dettagli per la correzione:</p>' +
             '<pre style="white-space:pre-wrap;word-break:break-word;color:#7A7A7A;font:12px/1.4 monospace;margin:0"></pre>';
           d.querySelector('button').onclick = function () {
-            // Prima si chiede al telefono di riscaricare il service worker, poi si ricarica la pagina.
-            var sw = navigator.serviceWorker;
-            var aggiorna = sw ? sw.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
-            Promise.race([aggiorna, new Promise(function (ok) { setTimeout(ok, 3000); })]).then(function () { location.reload(); });
+            this.disabled = true;
+            this.textContent = 'Un momento…';
+            Promise.race([ripara(), new Promise(function (ok) { setTimeout(ok, 8000); })]).then(function () { location.reload(); });
           };
           document.body.appendChild(d);
         }
@@ -78,6 +79,29 @@
         d.querySelector('pre').textContent = dettagli.concat(errori).join('\n') +
           '\nVersione ' + (self.VERSIONE || '?') + ' · ' + new Date().toLocaleString('it-IT');
       }
+      // Riprova: se il sito adesso serve i file interi, si butta la copia dei file dell'app sul telefono
+      // (solo i file del programma: le note stanno in un altro posto e non si toccano) e si riscarica tutto.
+      // Se il sito è ancora rotto, o non c'è rete, la copia resta: meglio quella che niente.
+      function ripara() {
+        var sw = navigator.serviceWorker;
+        var controlli = ['stile.css', 'app.js', 'sw.js', 'versione.js'].map(function (f) {
+          return fetch(f + '?controllo=' + Date.now(), { cache: 'no-store' }).then(function (r) {
+            return r.ok ? r.arrayBuffer().then(function (b) { return b.byteLength > 0; }) : false;
+          });
+        });
+        return Promise.all(controlli).then(function (esiti) {
+          if (esiti.indexOf(false) >= 0) throw new Error('sito ancora rotto');
+          var via = self.caches ? caches.keys().then(function (nomi) {
+            return Promise.all(nomi.filter(function (n) { return n.indexOf('note-v') === 0; }).map(function (n) { return caches.delete(n); }));
+          }) : Promise.resolve();
+          var fuori = sw ? sw.getRegistrations().then(function (rr) { return Promise.all(rr.map(function (r) { return r.unregister(); })); }) : Promise.resolve();
+          return Promise.all([via, fuori]);
+        }).catch(function () {
+          // Almeno si chiede di riscaricare il service worker.
+          return sw ? sw.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : null;
+        });
+      }
+
       // Lo usa anche app.js quando l'archivio delle note non si apre.
       self.mostraGuasto = function (motivo) { if (motivo) errori.push(motivo); avviso(); };
 
@@ -93,7 +117,7 @@
         }
         // Il programma non ha nemmeno cominciato (un file è arrivato vuoto): si riprendono dalla copia
         // i file che mancano, nell'ordine. Se invece è partito ed è andato in errore, non si rilancia.
-        if (!self.NOTE_AVVIATA && !self.NOTE_INIZIO && !document.querySelector('.tab.attiva')) {
+        if (!avviata() && !self.NOTE_INIZIO) {
           FILE.forEach(function (f) {
             lavoro = lavoro.then(function () {
               if (f[1]()) return;
@@ -102,7 +126,7 @@
           });
         }
         lavoro.catch(function (e) { errori.push(String((e && e.message) || e)); }).then(function () {
-          if (!stileOk() || !self.NOTE_AVVIATA) avviso();
+          if (!stileOk() || !avviata()) avviso();
         });
       }
       window.addEventListener('load', function () { setTimeout(controlla, 300); });
