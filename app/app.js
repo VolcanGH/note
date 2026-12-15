@@ -4,6 +4,11 @@
 (function () {
   'use strict';
 
+  // Se un file dell'app è arrivato vuoto qui non si comincia nemmeno (niente a metà):
+  // il controllo d'avvio in index.html riprende i file dalla copia sul telefono e rilancia questo.
+  if (!self.VERSIONE || !self.Logica || !self.Archivio || !self.Tela) return;
+  self.NOTE_INIZIO = true;
+
   // ---- 1. Stato --------------------------------------------------------------
 
   var CHIAVE_TAB = 'note.tab';
@@ -1973,8 +1978,8 @@
       disegna();
     }).catch(function (e) {
       console.error(e);
-      $('rapide-vuoto').textContent = 'Non riesco ad aprire l\'archivio delle note.';
-      $('rapide-vuoto').hidden = false;
+      // Avviso a tutto schermo (si vede in qualunque scheda), con il motivo e Riprova.
+      if (self.mostraGuasto) self.mostraGuasto('Archivio delle note non aperto: ' + ((e && (e.name + ' ' + e.message)) || e));
     });
 
     // Impostazioni della copia; poco dopo l'apertura, se è ora, la copia parte da sola.
@@ -1992,6 +1997,7 @@
       // così una versione nuova arriva alla prima apertura dell'app.
       navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function (e) { console.warn('Service worker non registrato', e); });
     }
+    self.NOTE_AVVIATA = true; // per il controllo d'avvio in index.html
   }
 
   avvia();

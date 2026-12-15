@@ -11,6 +11,103 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="stile.css">
+  <script>
+    // Controllo dell'avvio. Sta qui dentro perché deve funzionare anche quando gli altri file arrivano vuoti
+    // (il 15/12/2026 GitHub Pages ha servito vuoti lo stile e il service worker: app bianca o senza grafica).
+    // Se mancano lo stile o il programma li riprende dalla copia salvata sul telefono; se non basta,
+    // al posto della pagina bianca mostra un avviso leggibile con il motivo e il pulsante Riprova.
+    (function () {
+      var errori = [];
+      window.addEventListener('error', function (e) {
+        errori.push((e.message || 'Errore') + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+      });
+      // I file del programma, nell'ordine in cui si caricano, e come si capisce che sono partiti.
+      var FILE = [
+        ['versione.js', function () { return !!self.VERSIONE; }],
+        ['logica.js', function () { return !!self.Logica; }],
+        ['db.js', function () { return !!self.Archivio; }],
+        ['disegno.js', function () { return !!self.Tela; }],
+        ['app.js', function () { return !!self.NOTE_AVVIATA; }]
+      ];
+      function stileOk() { return !!getComputedStyle(document.documentElement).getPropertyValue('--fondo').trim(); }
+      // Il testo di un file dalla copia più recente sul telefono che lo ha intero.
+      function daCopia(file) {
+        if (!self.caches) return Promise.resolve('');
+        return caches.keys().then(function (nomi) {
+          nomi = nomi.filter(function (n) { return n.indexOf('note-v') === 0; })
+            .sort(function (a, b) { return parseInt(b.slice(6), 10) - parseInt(a.slice(6), 10); });
+          var i = 0;
+          function prova() {
+            if (i >= nomi.length) return '';
+            return caches.open(nomi[i++]).then(function (c) { return c.match(file); })
+              .then(function (r) { return r ? r.text() : ''; })
+              .then(function (t) { return t || prova(); });
+          }
+          return prova();
+        }).catch(function () { return ''; });
+      }
+      function esegui(testo) {
+        var s = document.createElement('script');
+        s.textContent = testo;
+        document.body.appendChild(s);
+      }
+      function avviso() {
+        var d = document.getElementById('guasto');
+        if (!d) {
+          d = document.createElement('div');
+          d.id = 'guasto';
+          d.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#F6F6F6;color:#151515;' +
+            'font:16px/1.45 Roboto,system-ui,Arial,sans-serif;padding:56px 24px 24px;overflow:auto');
+          d.innerHTML = '<p style="font-size:20px;font-weight:600;margin:0 0 10px">L\'app non si è aperta bene</p>' +
+            '<p style="margin:0 0 22px">Le note sono al sicuro: restano salvate sul telefono e nella copia su Drive.</p>' +
+            '<button type="button" style="font:inherit;font-weight:600;background:#FFB800;color:#151515;border:0;' +
+            'border-radius:22px;padding:11px 28px">Riprova</button>' +
+            '<p style="margin:30px 0 6px;color:#7A7A7A;font-size:13px">Dettagli per la correzione:</p>' +
+            '<pre style="white-space:pre-wrap;word-break:break-word;color:#7A7A7A;font:12px/1.4 monospace;margin:0"></pre>';
+          d.querySelector('button').onclick = function () {
+            // Prima si chiede al telefono di riscaricare il service worker, poi si ricarica la pagina.
+            var sw = navigator.serviceWorker;
+            var aggiorna = sw ? sw.getRegistration().then(function (r) { return r && r.update(); }).catch(function () {}) : Promise.resolve();
+            Promise.race([aggiorna, new Promise(function (ok) { setTimeout(ok, 3000); })]).then(function () { location.reload(); });
+          };
+          document.body.appendChild(d);
+        }
+        var dettagli = [];
+        if (!stileOk()) dettagli.push('Stile non caricato.');
+        FILE.forEach(function (f) { if (!f[1]()) dettagli.push('Non partito: ' + f[0]); });
+        d.querySelector('pre').textContent = dettagli.concat(errori).join('\n') +
+          '\nVersione ' + (self.VERSIONE || '?') + ' · ' + new Date().toLocaleString('it-IT');
+      }
+      // Lo usa anche app.js quando l'archivio delle note non si apre.
+      self.mostraGuasto = function (motivo) { if (motivo) errori.push(motivo); avviso(); };
+
+      function controlla() {
+        var lavoro = Promise.resolve();
+        if (!stileOk()) {
+          lavoro = lavoro.then(function () { return daCopia('stile.css'); }).then(function (t) {
+            if (!t) return;
+            var st = document.createElement('style');
+            st.textContent = t;
+            document.head.appendChild(st);
+          });
+        }
+        // Il programma non ha nemmeno cominciato (un file è arrivato vuoto): si riprendono dalla copia
+        // i file che mancano, nell'ordine. Se invece è partito ed è andato in errore, non si rilancia.
+        if (!self.NOTE_AVVIATA && !self.NOTE_INIZIO && !document.querySelector('.tab.attiva')) {
+          FILE.forEach(function (f) {
+            lavoro = lavoro.then(function () {
+              if (f[1]()) return;
+              return daCopia(f[0]).then(function (t) { if (t) esegui(t); });
+            });
+          });
+        }
+        lavoro.catch(function (e) { errori.push(String((e && e.message) || e)); }).then(function () {
+          if (!stileOk() || !self.NOTE_AVVIATA) avviso();
+        });
+      }
+      window.addEventListener('load', function () { setTimeout(controlla, 300); });
+    })();
+  </script>
 </head>
 <body>
 

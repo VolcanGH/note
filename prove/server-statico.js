@@ -18,5 +18,8 @@ http.createServer((req, res) => {
     return res.end('Non trovato: ' + percorso);
   }
   res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  // Prova del guasto del 15/12/2026: con il cookie vuoti=stile.css,app.js quei file arrivano vuoti, come da GitHub.
+  const vuoti = (/(?:^|;\s*)vuoti=([^;]*)/.exec(req.headers.cookie || '') || [])[1];
+  if (vuoti && decodeURIComponent(vuoti).split(',').includes(path.basename(file))) return res.end();
   fs.createReadStream(file).pipe(res);
 }).listen(PORTA, '127.0.0.1', () => console.log('Prove su http://localhost:' + PORTA + '/app/'));
